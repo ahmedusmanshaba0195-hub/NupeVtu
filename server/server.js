@@ -5,6 +5,7 @@ const cors = require("cors");
 require("dotenv").config();
 
 const authRoutes = require("./routes/auth");
+const userRoutes = require("./routes/user");
 
 const app = express();
 
@@ -25,8 +26,8 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Customer authentication routes
 app.use("/api/auth", authRoutes);
+app.use("/api/user", userRoutes);
 
 async function startServer() {
   try {
@@ -47,7 +48,6 @@ async function startServer() {
     app.listen(PORT, () => {
       console.log(`NupeVtu API running on port ${PORT}`);
     });
-
   } catch (error) {
     console.error("Server startup failed:", error.message);
     process.exit(1);
