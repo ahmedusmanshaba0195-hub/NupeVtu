@@ -92,6 +92,31 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (activeTab !== "Buy Data" || !token) return;
+    let active = true;
+    setPlansLoading(true);
+    setError("");
+    apiRequest(`/api/vtu/plans?network=${encodeURIComponent(dataNetwork)}`)
+      .then((result) => {
+        if (!active) return;
+        const plans = result.plans || [];
+        setDataPlans(plans);
+        setSelectedPlan(plans[0]?.providerPlanId || "");
+      })
+      .catch((err) => {
+        if (active) {
+          setDataPlans([]);
+          setSelectedPlan("");
+          setError(err.message);
+        }
+      })
+      .finally(() => {
+        if (active) setPlansLoading(false);
+      });
+    return () => { active = false; };
+  }, [activeTab, dataNetwork, token]);
+
+  useEffect(() => {
     if (!token) {
       setPageLoading(false);
       return;
