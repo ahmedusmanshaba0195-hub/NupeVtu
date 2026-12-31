@@ -11,7 +11,16 @@ router.post("/register", async (req, res) => {
   try {
     const { fullName, email, phone, password } = req.body;
 
-    if (!fullName || !email || !phone || !password) {
+    if (
+      !fullName ||
+      !email ||
+      !phone ||
+      !password ||
+      typeof fullName !== "string" ||
+      typeof email !== "string" ||
+      typeof phone !== "string" ||
+      typeof password !== "string"
+    ) {
       return res.status(400).json({
         success: false,
         message: "All fields are required."
@@ -27,6 +36,14 @@ router.post("/register", async (req, res) => {
 
     const normalizedEmail = email.trim().toLowerCase();
     const normalizedPhone = phone.trim();
+    const normalizedName = fullName.trim();
+
+    if (!normalizedName || !normalizedEmail || !normalizedPhone) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide valid registration details."
+      });
+    }
 
     const existingUser = await User.findOne({
       $or: [
@@ -44,11 +61,14 @@ router.post("/register", async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
+    // Registration always creates a customer.
+    // Users cannot choose their own administrator role.
     const user = await User.create({
-      fullName: fullName.trim(),
+      fullName: normalizedName,
       email: normalizedEmail,
       phone: normalizedPhone,
-      password: hashedPassword
+      password: hashedPassword,
+      role: "customer"
     });
 
     const token = jwt.sign(
@@ -66,7 +86,9 @@ router.post("/register", async (req, res) => {
         fullName: user.fullName,
         email: user.email,
         phone: user.phone,
-        walletBalance: user.walletBalance
+        walletBalance: user.walletBalance,
+        role: user.role,
+        permissions: user.permissions || []
       }
     });
 
@@ -87,12 +109,17 @@ router.post("/register", async (req, res) => {
   }
 });
 
-// CUSTOMER LOGIN
+// LOGIN
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (
+      !email ||
+      !password ||
+      typeof email !== "string" ||
+      typeof password !== "string"
+    ) {
       return res.status(400).json({
         success: false,
         message: "Email and password are required."
@@ -137,7 +164,9 @@ router.post("/login", async (req, res) => {
         fullName: user.fullName,
         email: user.email,
         phone: user.phone,
-        walletBalance: user.walletBalance
+        walletBalance: user.walletBalance,
+        role: user.role,
+        permissions: user.permissions || []
       }
     });
 
