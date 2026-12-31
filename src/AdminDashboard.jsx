@@ -98,8 +98,8 @@ export default function AdminDashboard({ token, user, onLogout }) {
     if (!planFile) { setError("Choose the NupeVtu data-plan CSV file first."); return; }
     setPlanImporting(true); setError(""); setNotice("");
     try {
-      const raw = (await planFile.text()).replace(/^\\uFEFF/, "").replace(/\\r/g, "").trim();
-      const lines = raw.split("\\n").filter(Boolean);
+      const raw = (await planFile.text()).replace(/^\uFEFF/, "").replace(/\r/g, "").trim();
+      const lines = raw.split("\n").filter(Boolean);
       const headers = lines.shift().split(",").map(x => x.trim());
       const index = key => headers.indexOf(key);
       const required = ["providerPlanId","network","providerNetworkId","planType","dataSize","validity","supplierCost","sellingPrice"];
