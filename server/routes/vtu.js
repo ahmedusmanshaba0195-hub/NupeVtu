@@ -4,7 +4,7 @@ const { protect } = require("../middleware/auth");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction");
 const DataPlan = require("../models/DataPlan");
-const { getGeoNatechConfig, getGeoNatechNetwork, purchaseData } = require("../services/geodnatech");
+const { getGeoNatechConfig, getGeoNatechNetwork, purchaseData, purchaseAirtime } = require("../services/geodnatech");
 
 const router = express.Router();
 
@@ -148,6 +148,111 @@ router.post("/data/purchase", protect, async (req, res) => {
       await Transaction.updateOne({ _id: transaction._id }, { $set: { status: "failed" } }).catch(() => {});
     }
     return res.status(500).json({ success: false, message: "Unable to process data purchase. Check transaction history before retrying." });
+  }
+});
+
+
+router.post("/airtime/purchase", protect, async (req, res) => {
+  let transaction;
+  let debited = false;
+  try {
+    const { network, phone, amount, idempotencyKey } = req.body || {};
+    const normalizedNetwork = String(network || "").trim().toUpperCase();
+    const mapped = getGeoNatechNetwork(normalizedNetwork);
+    const faceValue = Number(amount);
+    if (!mapped) return res.status(400).json({ success: false, message: "Choose a valid network." });
+    if (!validNigerianPhone(phone)) return res.status(400).json({ success: false, message: "Enter a valid Nigerian phone number." });
+    if (!Number.isSafeInteger(faceValue) || faceValue < 50 || faceValue > 50000) {
+      return res.status(400).json({ success: false, message: "Enter an airtime amount between ₦50 and ₦50,000." });
+    }
+    if (!/^[a-f0-9-]{36}$/i.test(String(idempotencyKey || ""))) {
+      return res.status(400).json({ success: false, message: "A valid purchase request ID is required." });
+    }
+    if (!getGeoNatechConfig().configured) {
+      return res.status(503).json({ success: false, message: "GeoNatech is not configured on the server yet." });
+    }
+
+    const sellingPrice = Math.ceil(faceValue * 1.15);
+    const reference = `NVP-AIRTIME-${String(idempotencyKey).toLowerCase()}`;
+    const existing = await Transaction.findOne({ reference }).lean();
+    if (existing) {
+      return res.status(200).json({
+        success: existing.status === "successful",
+        pending: existing.status === "pending",
+        message: existing.status === "successful" ? "This airtime order was already completed." : "This request already exists. Check transaction history before retrying.",
+        transaction: existing
+      });
+    }
+
+    transaction = await Transaction.create({
+      user: req.user._id,
+      reference,
+      type: "airtime",
+      amountKobo: sellingPrice * 100,
+      status: "pending",
+      description: `${normalizedNetwork} ₦${faceValue} airtime for ${phone}`,
+      metadata: {
+        provider: "geodnatech",
+        network: normalizedNetwork,
+        providerNetworkId: mapped.geodnatechId,
+        phone: String(phone),
+        faceValue,
+        markupPercent: 15,
+        sellingPrice
+      }
+    });
+
+    const debit = await User.findOneAndUpdate(
+      { _id: req.user._id, walletBalance: { $gte: sellingPrice } },
+      { $inc: { walletBalance: -sellingPrice } },
+      { new: true }
+    ).select("walletBalance");
+    if (!debit) {
+      await Transaction.deleteOne({ _id: transaction._id });
+      transaction = null;
+      return res.status(400).json({ success: false, message: "Insufficient wallet balance." });
+    }
+    debited = true;
+
+    let providerResult;
+    try {
+      providerResult = await purchaseAirtime({
+        network: normalizedNetwork,
+        phone: String(phone).replace(/\\D/g, "").replace(/^234/, "0"),
+        amount: faceValue
+      });
+    } catch (providerError) {
+      await Transaction.updateOne({ _id: transaction._id }, {
+        $set: { "metadata.providerMessage": providerError.message, "metadata.providerOutcome": "unknown" }
+      });
+      return res.status(202).json({ success: false, pending: true, message: "Your airtime order is being checked. Do not submit again; check Transactions.", reference });
+    }
+
+    if (providerResult.httpOk) {
+      const updated = await Transaction.findByIdAndUpdate(transaction._id, {
+        $set: { status: "successful", "metadata.providerOutcome": "success", "metadata.providerHttpStatus": providerResult.status }
+      }, { new: true });
+      return res.json({ success: true, message: "Airtime purchase successful.", transaction: updated });
+    }
+
+    const definiteClientRejection = providerResult.status >= 400 && providerResult.status < 500 &&
+      ![408, 409, 425, 429].includes(providerResult.status);
+    if (definiteClientRejection) {
+      await User.updateOne({ _id: req.user._id }, { $inc: { walletBalance: sellingPrice } });
+      debited = false;
+      const updated = await Transaction.findByIdAndUpdate(transaction._id, {
+        $set: { status: "failed", "metadata.providerOutcome": "failed", "metadata.providerHttpStatus": providerResult.status }
+      }, { new: true });
+      return res.status(502).json({ success: false, message: "GeoNatech rejected the airtime request. Your wallet has been refunded.", transaction: updated });
+    }
+
+    await Transaction.updateOne({ _id: transaction._id }, {
+      $set: { "metadata.providerOutcome": "unknown", "metadata.providerHttpStatus": providerResult.status }
+    });
+    return res.status(202).json({ success: false, pending: true, message: "Airtime response is uncertain. Your order is pending verification; do not retry.", reference });
+  } catch (error) {
+    console.error("Airtime purchase error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to process airtime. Check transaction history before retrying." });
   }
 });
 
