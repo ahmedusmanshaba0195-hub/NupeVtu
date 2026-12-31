@@ -218,7 +218,7 @@ router.post("/airtime/purchase", protect, async (req, res) => {
     try {
       providerResult = await purchaseAirtime({
         network: normalizedNetwork,
-        phone: String(phone).replace(/\\D/g, "").replace(/^234/, "0"),
+        phone: String(phone).replace(/\D/g, "").replace(/^234/, "0"),
         amount: faceValue
       });
     } catch (providerError) {
