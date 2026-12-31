@@ -10,6 +10,7 @@ const walletRoutes = require("./routes/wallet");
 const paymentRoutes = require("./routes/payments");
 const webhookRoutes = require("./routes/webhook");
 const adminRoutes = require("./routes/admin");
+const vtuRoutes = require("./routes/vtu");
 
 const app = express();
 
@@ -39,6 +40,7 @@ app.get("/api/health", (req, res) => {
 });
 
 // CUSTOMER ROUTES
+app.use("/api/vtu", vtuRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/wallet", walletRoutes);
