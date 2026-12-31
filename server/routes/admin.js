@@ -375,4 +375,227 @@ router.post("/data-plans/import", requirePermission("plans.manage"), async (req,
   }
 });
 
+
+
+// EXTENDED ADMIN WORKSPACES
+const { SupportTicket, Announcement, WalletAdjustment, AdminSetting } = require("../models/AdminRecord");
+
+router.patch("/customers/:id/status", requirePermission("customers.manage"), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id) || typeof req.body.isActive !== "boolean") {
+      return res.status(400).json({ success: false, message: "A valid customer and status are required." });
+    }
+    const customer = await User.findOneAndUpdate(
+      { _id: req.params.id, role: "customer" },
+      { $set: { isActive: req.body.isActive } },
+      { new: true }
+    ).select("fullName email phone isActive");
+    if (!customer) return res.status(404).json({ success: false, message: "Customer not found." });
+    return res.json({ success: true, customer, message: req.body.isActive ? "Customer activated." : "Customer suspended." });
+  } catch (error) {
+    console.error("Customer status update error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to update customer status." });
+  }
+});
+
+router.get("/orders", requirePermission("orders.manage"), async (req, res) => {
+  try {
+    const filter = { type: { $in: ["airtime", "data", "cable_tv", "electricity"] } };
+    if (["pending", "successful", "failed"].includes(req.query.status)) filter.status = req.query.status;
+    if (req.query.type && ["airtime", "data", "cable_tv", "electricity"].includes(req.query.type)) filter.type = req.query.type;
+    const orders = await Transaction.find(filter).populate("user", "fullName email phone")
+      .select("reference type amountKobo status description providerReference metadata createdAt updatedAt")
+      .sort({ createdAt: -1 }).limit(200).lean();
+    return res.json({ success: true, orders, count: orders.length });
+  } catch (error) {
+    console.error("Admin orders error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to load orders." });
+  }
+});
+
+router.get("/wallets", requirePermission("wallets.manage"), async (req, res) => {
+  try {
+    const search = String(req.query.search || "").trim();
+    const filter = { role: "customer" };
+    if (search) {
+      const safe = search.replace(/[.*+?^${}()|[\]\\]/g, "\\module.exports = router;");
+      filter.$or = [{ fullName: { $regex: safe, $options: "i" } }, { email: { $regex: safe, $options: "i" } }, { phone: { $regex: safe, $options: "i" } }];
+    }
+    const customers = await User.find(filter).select("fullName email phone walletBalance isActive").sort({ updatedAt: -1 }).limit(200).lean();
+    const adjustments = await WalletAdjustment.find().populate("user", "fullName email").populate("admin", "fullName")
+      .sort({ createdAt: -1 }).limit(100).lean();
+    return res.json({ success: true, customers, adjustments });
+  } catch (error) {
+    console.error("Admin wallets error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to load wallets." });
+  }
+});
+
+router.post("/wallets/:id/adjust", superAdminOnly, async (req, res) => {
+  try {
+    const amount = Number(req.body.amount);
+    const direction = String(req.body.direction || "");
+    const reason = String(req.body.reason || "").trim();
+    if (!mongoose.isValidObjectId(req.params.id) || !Number.isSafeInteger(amount) || amount < 1 || amount > 1000000 ||
+        !["credit", "debit"].includes(direction) || reason.length < 5 || reason.length > 300) {
+      return res.status(400).json({ success: false, message: "Enter a valid amount, direction and reason (at least 5 characters)." });
+    }
+    const delta = direction === "credit" ? amount : -amount;
+    const filter = { _id: req.params.id, role: "customer" };
+    if (direction === "debit") filter.walletBalance = { $gte: amount };
+    const customer = await User.findOneAndUpdate(filter, { $inc: { walletBalance: delta } }, { new: true })
+      .select("fullName email phone walletBalance");
+    if (!customer) return res.status(404).json({ success: false, message: direction === "debit" ? "Customer not found or wallet balance is insufficient." : "Customer not found." });
+    try {
+      await WalletAdjustment.create({
+        user: customer._id, admin: req.user._id, amount, direction, reason,
+        balanceBefore: customer.walletBalance - delta, balanceAfter: customer.walletBalance
+      });
+    } catch (auditError) {
+      await User.updateOne({ _id: customer._id }, { $inc: { walletBalance: -delta } });
+      throw auditError;
+    }
+    return res.json({ success: true, customer, message: "Wallet adjusted and audit record saved." });
+  } catch (error) {
+    console.error("Wallet adjustment error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to adjust wallet. No unlogged adjustment was retained." });
+  }
+});
+
+router.get("/support", requirePermission("support.manage"), async (req, res) => {
+  try {
+    const filter = {};
+    if (["open", "in_progress", "resolved", "closed"].includes(req.query.status)) filter.status = req.query.status;
+    const tickets = await SupportTicket.find(filter).populate("user", "fullName email phone")
+      .populate("handledBy", "fullName").sort({ createdAt: -1 }).limit(200).lean();
+    return res.json({ success: true, tickets, count: tickets.length });
+  } catch (error) {
+    console.error("Admin support list error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to load support tickets." });
+  }
+});
+
+router.patch("/support/:id", requirePermission("support.manage"), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid ticket ID." });
+    const updates = {};
+    if (["open", "in_progress", "resolved", "closed"].includes(req.body.status)) updates.status = req.body.status;
+    if (typeof req.body.adminReply === "string" && req.body.adminReply.trim()) updates.adminReply = req.body.adminReply.trim().slice(0, 3000);
+    if (!Object.keys(updates).length) return res.status(400).json({ success: false, message: "Provide a valid status or reply." });
+    updates.handledBy = req.user._id;
+    const ticket = await SupportTicket.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true, runValidators: true })
+      .populate("user", "fullName email phone").populate("handledBy", "fullName");
+    if (!ticket) return res.status(404).json({ success: false, message: "Support ticket not found." });
+    return res.json({ success: true, ticket, message: "Support ticket updated." });
+  } catch (error) {
+    console.error("Support update error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to update support ticket." });
+  }
+});
+
+router.get("/announcements", requirePermission("announcements.manage"), async (req, res) => {
+  try {
+    const announcements = await Announcement.find().populate("createdBy", "fullName").sort({ createdAt: -1 }).limit(100).lean();
+    return res.json({ success: true, announcements });
+  } catch (error) {
+    console.error("Admin announcements error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to load announcements." });
+  }
+});
+
+router.post("/announcements", requirePermission("announcements.manage"), async (req, res) => {
+  try {
+    const title = String(req.body.title || "").trim();
+    const message = String(req.body.message || "").trim();
+    if (title.length < 3 || title.length > 140 || message.length < 3 || message.length > 4000) {
+      return res.status(400).json({ success: false, message: "Enter a title and message within the allowed lengths." });
+    }
+    const announcement = await Announcement.create({
+      title, message,
+      audience: req.body.audience === "customers" ? "customers" : "all",
+      isActive: req.body.isActive !== false,
+      createdBy: req.user._id
+    });
+    return res.status(201).json({ success: true, announcement, message: "Announcement published." });
+  } catch (error) {
+    console.error("Create announcement error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to publish announcement." });
+  }
+});
+
+router.patch("/announcements/:id", requirePermission("announcements.manage"), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id) || typeof req.body.isActive !== "boolean") {
+      return res.status(400).json({ success: false, message: "Valid announcement ID and status are required." });
+    }
+    const announcement = await Announcement.findByIdAndUpdate(req.params.id, { $set: { isActive: req.body.isActive } }, { new: true });
+    if (!announcement) return res.status(404).json({ success: false, message: "Announcement not found." });
+    return res.json({ success: true, announcement, message: "Announcement status updated." });
+  } catch (error) {
+    console.error("Announcement status error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to update announcement." });
+  }
+});
+
+router.get("/reports", requirePermission("reports.read"), async (req, res) => {
+  try {
+    const [byStatus, byType, daily, walletTotals] = await Promise.all([
+      Transaction.aggregate([{ $group: { _id: "$status", count: { $sum: 1 }, amountKobo: { $sum: "$amountKobo" } } }]),
+      Transaction.aggregate([{ $group: { _id: "$type", count: { $sum: 1 }, amountKobo: { $sum: "$amountKobo" } } }]),
+      Transaction.aggregate([
+        { $match: { createdAt: { $gte: new Date(Date.now() - 30 * 86400000) } } },
+        { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } }, count: { $sum: 1 }, amountKobo: { $sum: "$amountKobo" } } },
+        { $sort: { _id: 1 } }
+      ]),
+      User.aggregate([{ $match: { role: "customer" } }, { $group: { _id: null, customerWalletBalance: { $sum: "$walletBalance" }, customers: { $sum: 1 } } }])
+    ]);
+    return res.json({ success: true, generatedAt: new Date(), byStatus, byType, daily, walletTotals: walletTotals[0] || { customerWalletBalance: 0, customers: 0 } });
+  } catch (error) {
+    console.error("Admin reports error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to generate reports." });
+  }
+});
+
+const DEFAULT_ADMIN_SETTINGS = {
+  maintenanceMode: false,
+  newRegistrations: true,
+  supportEmail: ""
+};
+
+router.get("/settings", superAdminOnly, async (req, res) => {
+  try {
+    const saved = await AdminSetting.find({ key: { $in: Object.keys(DEFAULT_ADMIN_SETTINGS) } }).lean();
+    const settings = { ...DEFAULT_ADMIN_SETTINGS };
+    for (const item of saved) settings[item.key] = item.value;
+    return res.json({ success: true, settings });
+  } catch (error) {
+    console.error("Admin settings load error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to load settings." });
+  }
+});
+
+router.patch("/settings", superAdminOnly, async (req, res) => {
+  try {
+    const allowed = {
+      maintenanceMode: value => typeof value === "boolean",
+      newRegistrations: value => typeof value === "boolean",
+      supportEmail: value => typeof value === "string" && value.length <= 160 && (!value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+    };
+    const entries = Object.entries(req.body || {});
+    if (!entries.length || entries.some(([key, value]) => !allowed[key] || !allowed[key](value))) {
+      return res.status(400).json({ success: false, message: "One or more settings are invalid." });
+    }
+    await Promise.all(entries.map(([key, value]) => AdminSetting.findOneAndUpdate(
+      { key }, { $set: { value, updatedBy: req.user._id } }, { upsert: true, new: true, runValidators: true }
+    )));
+    const saved = await AdminSetting.find({ key: { $in: Object.keys(DEFAULT_ADMIN_SETTINGS) } }).lean();
+    const settings = { ...DEFAULT_ADMIN_SETTINGS };
+    for (const item of saved) settings[item.key] = item.value;
+    return res.json({ success: true, settings, message: "Settings saved." });
+  } catch (error) {
+    console.error("Admin settings save error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to save settings." });
+  }
+});
+
 module.exports = router;
