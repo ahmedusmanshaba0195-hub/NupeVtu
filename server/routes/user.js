@@ -4,7 +4,7 @@ const { protect } = require("../middleware/auth");
 
 const router = express.Router();
 
-// GET CUSTOMER PROFILE
+// GET LOGGED-IN USER PROFILE
 router.get("/profile", protect, async (req, res) => {
   try {
     const user = req.user;
@@ -17,6 +17,9 @@ router.get("/profile", protect, async (req, res) => {
         email: user.email,
         phone: user.phone,
         walletBalance: user.walletBalance,
+        role: user.role,
+        permissions: user.permissions || [],
+        isActive: user.isActive,
         createdAt: user.createdAt
       }
     });
