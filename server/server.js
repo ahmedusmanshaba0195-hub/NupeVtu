@@ -11,6 +11,8 @@ const paymentRoutes = require("./routes/payments");
 const webhookRoutes = require("./routes/webhook");
 const adminRoutes = require("./routes/admin");
 const vtuRoutes = require("./routes/vtu");
+const supportRoutes = require("./routes/support");
+const announcementRoutes = require("./routes/announcements");
 
 const app = express();
 
@@ -44,6 +46,9 @@ app.use("/api/vtu", vtuRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/wallet", walletRoutes);
+
+app.use("/api/support", supportRoutes);
+app.use("/api/announcements", announcementRoutes);
 
 // PAYMENT ROUTES
 app.use("/api/payments", paymentRoutes);
