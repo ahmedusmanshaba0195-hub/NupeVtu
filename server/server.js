@@ -41,6 +41,25 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// Customer-facing maintenance switch controlled from the Super Admin settings.
+const { AdminSetting } = require("./models/AdminRecord");
+async function enforceMaintenanceMode(req, res, next) {
+  if (req.originalUrl.startsWith("/api/payments/webhook")) return next();
+  try {
+    const setting = await AdminSetting.findOne({ key: "maintenanceMode" }).lean();
+    if (setting?.value === true) {
+      return res.status(503).json({ success: false, message: "NupeVtu is temporarily under maintenance. Please try again later." });
+    }
+    return next();
+  } catch (error) {
+    console.error("Maintenance setting check failed:", error.message);
+    return res.status(503).json({ success: false, message: "Service is temporarily unavailable." });
+  }
+}
+app.use("/api/vtu", enforceMaintenanceMode);
+app.use("/api/wallet", enforceMaintenanceMode);
+app.use("/api/payments", enforceMaintenanceMode);
+
 // CUSTOMER ROUTES
 app.use("/api/vtu", vtuRoutes);
 app.use("/api/auth", authRoutes);
