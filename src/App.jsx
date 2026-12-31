@@ -157,7 +157,33 @@ export default function App() {
     }
   }
 
-  async function submitDataPurchase(event) {\n    event.preventDefault();\n    if (!selectedPlan || !dataPhone.trim()) return setError("Choose a plan and enter the recipient phone number.");\n    setPurchaseLoading(true); setError(""); setNotice("");\n    try {\n      const result = await apiRequest("/api/vtu/data/purchase", { method: "POST", body: JSON.stringify({ network: dataNetwork, phone: dataPhone, planId: selectedPlan, idempotencyKey: crypto.randomUUID() }) }, token);\n      setNotice(result.message || (result.pending ? "Order pending verification." : "Data purchase submitted."));\n      await loadAccount(token);\n    } catch (err) {\n      setError(err.message);\n      await loadAccount(token).catch(() => {});\n    } finally { setPurchaseLoading(false); }\n  }\n\n  function logout() {
+  async function submitDataPurchase(event) {
+    event.preventDefault();
+    if (!selectedPlan || !dataPhone.trim()) return setError("Choose a plan and enter the recipient phone number.");
+    setPurchaseLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await apiRequest("/api/vtu/data/purchase", {
+        method: "POST",
+        body: JSON.stringify({
+          network: dataNetwork,
+          phone: dataPhone,
+          planId: selectedPlan,
+          idempotencyKey: crypto.randomUUID()
+        })
+      }, token);
+      setNotice(result.message || "Data purchase submitted.");
+      await loadAccount(token);
+    } catch (err) {
+      setError(err.message);
+      await loadAccount(token).catch(() => {});
+    } finally {
+      setPurchaseLoading(false);
+    }
+  }
+
+  function logout() {
     localStorage.removeItem("nupevtu_token");
     setToken("");
     setUser(null);
