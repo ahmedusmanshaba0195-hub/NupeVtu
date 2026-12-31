@@ -1,0 +1,154 @@
+const express = require("express");
+const crypto = require("crypto");
+const { protect } = require("../middleware/auth");
+const User = require("../models/User");
+const Transaction = require("../models/Transaction");
+const DataPlan = require("../models/DataPlan");
+const { getGeoNatechConfig, getGeoNatechNetwork, purchaseData } = require("../services/geodnatech");
+
+const router = express.Router();
+
+function validNigerianPhone(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return /^(0[789][01]\d{8}|234[789][01]\d{8})$/.test(digits);
+}
+
+router.get("/plans", async (req, res) => {
+  try {
+    const network = String(req.query.network || "").trim().toUpperCase();
+    const filter = { provider: "geodnatech", isActive: true };
+    if (network) {
+      if (!getGeoNatechNetwork(network)) return res.status(400).json({ success: false, message: "Unsupported network." });
+      filter.network = network;
+    }
+    const plans = await DataPlan.find(filter)
+      .select("providerPlanId network planType dataSize validity sellingPrice")
+      .sort({ network: 1, planType: 1, sellingPrice: 1 })
+      .lean();
+    return res.json({ success: true, count: plans.length, plans });
+  } catch (error) {
+    console.error("Load data plans error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to load data plans." });
+  }
+});
+
+router.post("/data/purchase", protect, async (req, res) => {
+  let transaction;
+  let debited = false;
+  try {
+    const { network, phone, planId, idempotencyKey } = req.body || {};
+    const normalizedNetwork = String(network || "").trim().toUpperCase();
+    const mapped = getGeoNatechNetwork(normalizedNetwork);
+    if (!mapped) return res.status(400).json({ success: false, message: "Choose a valid network." });
+    if (!validNigerianPhone(phone)) return res.status(400).json({ success: false, message: "Enter a valid Nigerian phone number." });
+    if (!/^[a-f0-9-]{36}$/i.test(String(idempotencyKey || ""))) {
+      return res.status(400).json({ success: false, message: "A valid purchase request ID is required." });
+    }
+    if (!getGeoNatechConfig().configured) {
+      return res.status(503).json({ success: false, message: "GeoNatech is not configured on the server yet." });
+    }
+
+    const plan = await DataPlan.findOne({
+      provider: "geodnatech",
+      providerPlanId: String(planId || ""),
+      network: normalizedNetwork,
+      isActive: true
+    }).lean();
+    if (!plan) return res.status(404).json({ success: false, message: "This data plan is unavailable." });
+
+    const reference = `NVP-DATA-${String(idempotencyKey).toLowerCase()}`;
+    const existing = await Transaction.findOne({ reference }).lean();
+    if (existing) {
+      return res.status(200).json({
+        success: existing.status === "successful",
+        message: existing.status === "successful" ? "This purchase was already completed." : "This purchase request already exists. Check transaction history.",
+        transaction: existing
+      });
+    }
+
+    transaction = await Transaction.create({
+      user: req.user._id,
+      reference,
+      type: "data",
+      amountKobo: plan.sellingPrice * 100,
+      status: "pending",
+      description: `${normalizedNetwork} ${plan.dataSize} data for ${phone}`,
+      metadata: {
+        provider: "geodnatech",
+        providerPlanId: plan.providerPlanId,
+        network: normalizedNetwork,
+        providerNetworkId: mapped.geodnatechId,
+        phone: String(phone),
+        planType: plan.planType,
+        supplierCost: plan.supplierCost,
+        sellingPrice: plan.sellingPrice
+      }
+    });
+
+    const debit = await User.findOneAndUpdate(
+      { _id: req.user._id, walletBalance: { $gte: plan.sellingPrice } },
+      { $inc: { walletBalance: -plan.sellingPrice } },
+      { new: true }
+    ).select("walletBalance");
+    if (!debit) {
+      await Transaction.deleteOne({ _id: transaction._id });
+      transaction = null;
+      return res.status(400).json({ success: false, message: "Insufficient wallet balance." });
+    }
+    debited = true;
+
+    let providerResult;
+    try {
+      providerResult = await purchaseData({
+        network: normalizedNetwork,
+        phone: String(phone).replace(/\D/g, "").replace(/^234/, "0"),
+        planId: plan.providerPlanId
+      });
+    } catch (providerError) {
+      // A timeout or connection error is ambiguous: keep the debit and pending transaction for reconciliation.
+      await Transaction.updateOne({ _id: transaction._id }, {
+        $set: { "metadata.providerMessage": providerError.message, "metadata.providerOutcome": "unknown" }
+      });
+      return res.status(202).json({ success: false, pending: true, message: "Your order is being checked. Please do not retry; check your transaction history.", reference });
+    }
+
+    const body = providerResult.data || {};
+    const providerStatus = String(body.status || body.data?.status || "").toLowerCase();
+    const providerSucceeded = providerResult.httpOk && (
+      body.success === true ||
+      ["success", "successful", "completed"].includes(providerStatus)
+    );
+
+    if (providerSucceeded) {
+      const providerReference = body.reference || body.data?.reference || body.transaction_id || "";
+      const updated = await Transaction.findByIdAndUpdate(transaction._id, {
+        $set: { status: "successful", providerReference: String(providerReference), "metadata.providerOutcome": "success" }
+      }, { new: true });
+      return res.json({ success: true, message: "Data purchase successful.", transaction: updated });
+    }
+
+    const explicitFailure = body.success === false ||
+      ["failed", "failure", "rejected", "error"].includes(providerStatus);
+    if (explicitFailure) {
+      await User.updateOne({ _id: req.user._id }, { $inc: { walletBalance: plan.sellingPrice } });
+      debited = false;
+      const updated = await Transaction.findByIdAndUpdate(transaction._id, {
+        $set: { status: "failed", "metadata.providerOutcome": "failed", "metadata.providerMessage": String(body.message || body.detail || "Provider rejected the request.") }
+      }, { new: true });
+      return res.status(502).json({ success: false, message: "The provider rejected the order. Your wallet has been refunded.", transaction: updated });
+    }
+
+    await Transaction.updateOne({ _id: transaction._id }, {
+      $set: { "metadata.providerOutcome": "unknown", "metadata.providerHttpStatus": providerResult.status }
+    });
+    return res.status(202).json({ success: false, pending: true, message: "The provider response is not conclusive. Your order is pending verification; please do not retry.", reference });
+  } catch (error) {
+    console.error("Data purchase error:", error.message);
+    if (transaction && !debited) {
+      await Transaction.updateOne({ _id: transaction._id }, { $set: { status: "failed" } }).catch(() => {});
+    }
+    return res.status(500).json({ success: false, message: "Unable to process data purchase. Check transaction history before retrying." });
+  }
+});
+
+module.exports = router;
