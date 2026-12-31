@@ -468,3 +468,16 @@ button { cursor: pointer; }
   .service-icon { flex-basis: 34px; width: 34px; height: 34px; }
   .footer { align-items: flex-start; flex-direction: column; }
 }
+
+
+.data-purchase-panel { padding: 22px; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
+.data-purchase-form { display: grid; gap: 15px; max-width: 620px; }
+.data-purchase-form label { display: grid; gap: 7px; color: #52647a; font-size: 12px; font-weight: 700; }
+.data-purchase-form input, .data-purchase-form select { width: 100%; min-height: 46px; padding: 0 13px; color: #1c2d43; background: #fff; border: 1px solid #dfe6ef; border-radius: 10px; font: inherit; font-size: 13px; }
+.data-plan-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px; color: #1c2d43; background: #f3f7ff; border: 1px solid #e1eaff; border-radius: 11px; font-size: 12px; }
+.data-plan-summary span { flex: 1; color: #718096; }
+.data-plan-summary b { color: #1457c5; }
+.data-buy-button { min-height: 46px; color: white; background: #2563eb; border: 0; }
+.data-buy-button:disabled { opacity: .55; cursor: not-allowed; }
+.data-safety-note { margin: 0; color: #8491a3; font-size: 11px; line-height: 1.5; }
+@media (max-width: 520px) { .data-purchase-panel { padding: 16px; } .data-plan-summary { align-items: flex-start; flex-direction: column; } }
