@@ -1,483 +1,204 @@
-
 import React, { useEffect, useState } from "react";
 import {
-  LayoutDashboard, Users, Receipt, Wallet,
-  RefreshCw, LogOut, Search, ShieldCheck,
-  Menu, X, Activity, Clock, CheckCircle
+  LayoutDashboard, Users, Receipt, RefreshCw, LogOut, Search,
+  ShieldCheck, Activity, Clock, CheckCircle, UserPlus, UserCog
 } from "lucide-react";
 
 const API_URL = "https://nupevtu.onrender.com";
+const PERMISSIONS = [
+  ["customers.read", "View customers"],
+  ["customers.manage", "Manage customers"],
+  ["transactions.read", "View transactions"],
+  ["wallets.manage", "Manage wallets"],
+  ["providers.manage", "Manage API providers"],
+  ["plans.manage", "Manage data plans"],
+  ["orders.manage", "Manage orders"],
+  ["support.manage", "Manage support"],
+  ["announcements.manage", "Manage announcements"],
+  ["reports.read", "View reports"],
+  ["settings.manage", "Manage settings"]
+];
 
 export default function AdminDashboard({ token, user, onLogout }) {
   const [tab, setTab] = useState("Dashboard");
   const [stats, setStats] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [transactions, setTransactions] = useState([]);
+  const [staff, setStaff] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ fullName: "", email: "", phone: "", password: "", permissions: [] });
+  const isSuperAdmin = user?.role === "super_admin";
 
-  const navigation = [
-    { name: "Dashboard", icon: LayoutDashboard },
-    { name: "Customers", icon: Users },
-    { name: "Transactions", icon: Receipt }
-  ];
-
-  async function request(path) {
+  async function request(path, options = {}) {
     const response = await fetch(`${API_URL}${path}`, {
+      ...options,
       headers: {
-        Authorization: `Bearer ${token}`
+        Authorization: `Bearer ${token}`,
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(options.headers || {})
       }
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || "Unable to load information.");
-    }
-
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || "Unable to complete request.");
     return data;
   }
 
   async function loadDashboard() {
-    setLoading(true);
-    setError("");
-
-    try {
-      const data = await request("/api/admin/dashboard");
-      setStats(data.dashboard);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    setLoading(true); setError("");
+    try { const data = await request("/api/admin/dashboard"); setStats(data.dashboard); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
   }
-
   async function loadCustomers() {
-    setLoading(true);
-    setError("");
-
+    setLoading(true); setError("");
     try {
-      const data = await request(
-        `/api/admin/customers?search=${encodeURIComponent(search)}`
-      );
+      const data = await request(`/api/admin/customers?search=${encodeURIComponent(search)}`);
       setCustomers(data.customers || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    } catch (e) { setError(e.message); } finally { setLoading(false); }
   }
-
   async function loadTransactions() {
-    setLoading(true);
-    setError("");
-
-    try {
-      const data = await request("/api/admin/transactions");
-      setTransactions(data.transactions || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    setLoading(true); setError("");
+    try { const data = await request("/api/admin/transactions"); setTransactions(data.transactions || []); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function loadStaff() {
+    setLoading(true); setError("");
+    try { const data = await request("/api/admin/staff"); setStaff(data.staff || []); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
   }
 
   useEffect(() => {
     if (tab === "Dashboard") loadDashboard();
     if (tab === "Customers") loadCustomers();
     if (tab === "Transactions") loadTransactions();
+    if (tab === "Staff") loadStaff();
   }, [tab, token]);
 
   function money(kobo) {
-    return (Number(kobo || 0) / 100).toLocaleString("en-NG", {
-      style: "currency",
-      currency: "NGN"
-    });
+    return (Number(kobo || 0) / 100).toLocaleString("en-NG", { style: "currency", currency: "NGN" });
+  }
+  function togglePermission(permission) {
+    setForm(current => ({
+      ...current,
+      permissions: current.permissions.includes(permission)
+        ? current.permissions.filter(item => item !== permission)
+        : [...current.permissions, permission]
+    }));
+  }
+  async function createStaff(event) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    try {
+      const data = await request("/api/admin/staff", {
+        method: "POST", body: JSON.stringify(form)
+      });
+      setNotice(data.message || "Staff account created.");
+      setForm({ fullName: "", email: "", phone: "", password: "", permissions: [] });
+      await loadStaff();
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+  async function changeStaffStatus(member) {
+    setError(""); setNotice("");
+    try {
+      const data = await request(`/api/admin/staff/${member._id}/status`, {
+        method: "PATCH", body: JSON.stringify({ isActive: !member.isActive })
+      });
+      setNotice(data.message || "Staff status updated.");
+      await loadStaff();
+    } catch (e) { setError(e.message); }
   }
 
-  const styles = {
-    page: {
-      minHeight: "100vh",
-      background: "#f4f7fb",
-      fontFamily: "Arial, sans-serif",
-      color: "#172b4d"
-    },
-    header: {
-      background: "#102442",
-      color: "white",
-      padding: "17px 22px",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 12
-    },
-    brand: {
-      fontSize: 21,
-      fontWeight: 800
-    },
-    layout: {
-      display: "flex",
-      minHeight: "calc(100vh - 60px)"
-    },
-    sidebar: {
-      width: 230,
-      background: "#fff",
-      padding: 18,
-      borderRight: "1px solid #e5eaf1",
-      flexShrink: 0
-    },
-    content: {
-      flex: 1,
-      padding: 25,
-      minWidth: 0
-    },
-    nav: {
-      width: "100%",
-      display: "flex",
-      alignItems: "center",
-      gap: 12,
-      padding: 13,
-      marginBottom: 7,
-      border: 0,
-      borderRadius: 9,
-      background: "transparent",
-      color: "#52627a",
-      textAlign: "left",
-      cursor: "pointer",
-      fontWeight: 600
-    },
-    activeNav: {
-      background: "#eaf1ff",
-      color: "#2563eb"
-    },
-    grid: {
-      display: "grid",
-      gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))",
-      gap: 15,
-      marginTop: 24
-    },
-    card: {
-      background: "#fff",
-      border: "1px solid #e7edf5",
-      borderRadius: 13,
-      padding: 20
-    },
-    value: {
-      fontSize: 28,
-      fontWeight: 800,
-      marginTop: 12
-    },
-    tableWrap: {
-      overflowX: "auto",
-      background: "#fff",
-      borderRadius: 12,
-      border: "1px solid #e5eaf1",
-      marginTop: 20
-    },
-    table: {
-      width: "100%",
-      borderCollapse: "collapse",
-      minWidth: 650,
-      textAlign: "left"
-    },
-    cell: {
-      padding: 14,
-      borderBottom: "1px solid #edf0f5",
-      fontSize: 13
-    },
-    button: {
-      border: 0,
-      borderRadius: 8,
-      padding: "10px 14px",
-      background: "#2563eb",
-      color: "white",
-      fontWeight: 700,
-      cursor: "pointer"
-    }
-  };
+  const nav = [
+    ["Dashboard", LayoutDashboard], ["Customers", Users],
+    ["Transactions", Receipt], ["Staff", UserCog]
+  ];
+  const button = { border: 0, borderRadius: 8, padding: "10px 14px", background: "#2563eb", color: "#fff", fontWeight: 700, cursor: "pointer" };
+  const card = { background: "#fff", border: "1px solid #e7edf5", borderRadius: 13, padding: 18 };
+  const cell = { padding: 13, borderBottom: "1px solid #edf0f5", fontSize: 13, textAlign: "left" };
+  const tableWrap = { overflowX: "auto", background: "#fff", borderRadius: 12, border: "1px solid #e5eaf1", marginTop: 18 };
+
+  async function refresh() {
+    if (tab === "Dashboard") return loadDashboard();
+    if (tab === "Customers") return loadCustomers();
+    if (tab === "Transactions") return loadTransactions();
+    if (tab === "Staff") return loadStaff();
+  }
 
   return (
-    <div style={styles.page}>
-      <header style={styles.header}>
-        <div style={styles.brand}>
-          Nupe<span style={{ color: "#60a5fa" }}>Vtu</span>
-          <small style={{
-            display: "block",
-            fontSize: 10,
-            color: "#b9c8dc",
-            letterSpacing: 2
-          }}>
-            ADMINISTRATION
-          </small>
-        </div>
-
-        <div style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12
-        }}>
-          <span style={{ fontSize: 12 }}>
-            {user?.role === "super_admin" ? "Super Admin" : "Administrator"}
-          </span>
-
-          <button
-            onClick={onLogout}
-            style={{
-              ...styles.button,
-              background: "#263e60"
-            }}
-          >
-            <LogOut size={15} /> Logout
-          </button>
-
-          <button
-            onClick={() => setMenuOpen(!menuOpen)}
-            style={{
-              ...styles.button,
-              display: "none"
-            }}
-          >
-            <Menu />
-          </button>
+    <div style={{ minHeight: "100vh", background: "#f4f7fb", color: "#172b4d", fontFamily: "Arial,sans-serif" }}>
+      <header style={{ background: "#102442", color: "#fff", padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+        <div style={{ fontSize: 21, fontWeight: 800 }}>Nupe<span style={{ color: "#60a5fa" }}>Vtu</span><small style={{ display: "block", fontSize: 10, color: "#b9c8dc", letterSpacing: 2 }}>ADMINISTRATION</small></div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 12 }}>
+          {isSuperAdmin ? "Super Admin" : "Administrator"}
+          <button onClick={onLogout} style={{ ...button, background: "#263e60" }}><LogOut size={14} /> Logout</button>
         </div>
       </header>
 
-      <div style={styles.layout}>
-        <aside style={styles.sidebar}>
-          <p style={{
-            fontSize: 11,
-            color: "#98a4b5",
-            fontWeight: 700,
-            letterSpacing: 1
-          }}>
-            MAIN MENU
-          </p>
-
-          {navigation.map(item => (
-            <button
-              key={item.name}
-              onClick={() => {
-                setTab(item.name);
-                setMenuOpen(false);
-              }}
-              style={{
-                ...styles.nav,
-                ...(tab === item.name ? styles.activeNav : {})
-              }}
-            >
-              <item.icon size={19} />
-              {item.name}
+      <div className="nupe-admin-layout" style={{ display: "flex", minHeight: "calc(100vh - 60px)" }}>
+        <aside style={{ width: 220, flexShrink: 0, background: "#fff", padding: 16, borderRight: "1px solid #e5eaf1" }}>
+          <p style={{ fontSize: 11, color: "#98a4b5", fontWeight: 700, letterSpacing: 1 }}>MAIN MENU</p>
+          {nav.map(([name, Icon]) => (
+            <button key={name} onClick={() => setTab(name)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 11, padding: 12, marginBottom: 6, border: 0, borderRadius: 9, background: tab === name ? "#eaf1ff" : "transparent", color: tab === name ? "#2563eb" : "#52627a", textAlign: "left", cursor: "pointer", fontWeight: 600 }}>
+              <Icon size={18} /> {name}
             </button>
           ))}
-
-          <div style={{
-            marginTop: 35,
-            padding: 13,
-            background: "#f0f5ff",
-            borderRadius: 10
-          }}>
-            <ShieldCheck color="#2563eb" size={22} />
-            <p style={{ fontSize: 12, fontWeight: 700 }}>
-              Secure Administration
-            </p>
-            <small style={{ color: "#64748b" }}>
-              Logged in as {user?.fullName}
-            </small>
+          <div style={{ marginTop: 28, padding: 13, background: "#f0f5ff", borderRadius: 10 }}>
+            <ShieldCheck color="#2563eb" size={22} /><p style={{ fontSize: 12, fontWeight: 700 }}>Secure Administration</p><small style={{ color: "#64748b" }}>{user?.fullName}</small>
           </div>
         </aside>
 
-        <main style={styles.content}>
-          <div style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 10,
-            flexWrap: "wrap"
-          }}>
-            <div>
-              <h1 style={{ margin: 0, fontSize: 25 }}>{tab}</h1>
-              <p style={{ color: "#8491a5", fontSize: 13 }}>
-                NupeVtu administration centre
-              </p>
-            </div>
-
-            <button
-              style={styles.button}
-              onClick={() => {
-                if (tab === "Dashboard") loadDashboard();
-                if (tab === "Customers") loadCustomers();
-                if (tab === "Transactions") loadTransactions();
-              }}
-            >
-              <RefreshCw size={15} /> Refresh
-            </button>
+        <main style={{ flex: 1, minWidth: 0, padding: "22px clamp(14px,3vw,28px)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div><h1 style={{ margin: 0, fontSize: 25 }}>{tab}</h1><p style={{ color: "#8491a5", fontSize: 13 }}>NupeVtu administration centre</p></div>
+            <button style={button} onClick={refresh}><RefreshCw size={14} /> Refresh</button>
           </div>
 
-          {error && (
-            <div style={{
-              background: "#fff0f0",
-              color: "#b42318",
-              padding: 14,
-              borderRadius: 9,
-              marginTop: 20
-            }}>
-              {error}
-            </div>
-          )}
-
-          {loading && (
-            <p style={{ padding: 20 }}>Loading information...</p>
-          )}
+          {error && <div style={{ background: "#fff0f0", color: "#b42318", padding: 13, borderRadius: 9, marginTop: 16 }}>{error}</div>}
+          {notice && <div style={{ background: "#ecfdf3", color: "#067647", padding: 13, borderRadius: 9, marginTop: 16 }}>{notice}</div>}
+          {loading && <p style={{ padding: 20 }}>Loading information...</p>}
 
           {!loading && tab === "Dashboard" && stats && (
-            <>
-              <div style={styles.grid}>
-                {[
-                  ["Total Customers", stats.totalCustomers, Users],
-                  ["Active Customers", stats.activeCustomers, CheckCircle],
-                  ["Administrators", stats.totalAdmins, ShieldCheck],
-                  ["Total Transactions", stats.totalTransactions, Receipt],
-                  ["Successful Transactions", stats.successfulTransactions, Activity],
-                  ["Pending Transactions", stats.pendingTransactions, Clock]
-                ].map(([label, value, Icon]) => (
-                  <div style={styles.card} key={label}>
-                    <Icon color="#2563eb" size={23} />
-                    <p style={{
-                      color: "#78869a",
-                      fontSize: 13,
-                      marginBottom: 0
-                    }}>
-                      {label}
-                    </p>
-                    <div style={styles.value}>
-                      {Number(value || 0).toLocaleString()}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div style={{
-                ...styles.card,
-                marginTop: 22
-              }}>
-                <h3>Welcome to NupeVtu Admin</h3>
-                <p style={{ color: "#718096", fontSize: 14 }}>
-                  Your administration dashboard is connected to the
-                  NupeVtu backend. Use the menu to view customers and
-                  transaction records.
-                </p>
-              </div>
-            </>
-          )}
-
-          {!loading && tab === "Customers" && (
-            <>
-              <div style={{
-                display: "flex",
-                gap: 10,
-                marginTop: 20
-              }}>
-                <input
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  placeholder="Search name, email or phone..."
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    padding: 12,
-                    border: "1px solid #dce3ed",
-                    borderRadius: 8
-                  }}
-                />
-                <button
-                  style={styles.button}
-                  onClick={loadCustomers}
-                >
-                  <Search size={15} /> Search
-                </button>
-              </div>
-
-              <div style={styles.tableWrap}>
-                <table style={styles.table}>
-                  <thead>
-                    <tr>
-                      {["Customer", "Email", "Phone", "Wallet", "Status"].map(x => (
-                        <th style={styles.cell} key={x}>{x}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {customers.map(customer => (
-                      <tr key={customer._id}>
-                        <td style={styles.cell}>{customer.fullName}</td>
-                        <td style={styles.cell}>{customer.email}</td>
-                        <td style={styles.cell}>{customer.phone}</td>
-                        <td style={styles.cell}>
-                          {money(customer.walletBalance * 100)}
-                        </td>
-                        <td style={styles.cell}>
-                          {customer.isActive ? "Active" : "Inactive"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {customers.length === 0 && (
-                  <p style={{ padding: 20 }}>No customers found.</p>
-                )}
-              </div>
-            </>
-          )}
-
-          {!loading && tab === "Transactions" && (
-            <div style={styles.tableWrap}>
-              <table style={styles.table}>
-                <thead>
-                  <tr>
-                    {["Reference", "Customer", "Type", "Amount", "Status", "Date"].map(x => (
-                      <th style={styles.cell} key={x}>{x}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {transactions.map(transaction => (
-                    <tr key={transaction._id || transaction.reference}>
-                      <td style={styles.cell}>{transaction.reference}</td>
-                      <td style={styles.cell}>
-                        {transaction.user?.fullName || "Unknown"}
-                      </td>
-                      <td style={styles.cell}>{transaction.type}</td>
-                      <td style={styles.cell}>
-                        {money(transaction.amountKobo)}
-                      </td>
-                      <td style={styles.cell}>{transaction.status}</td>
-                      <td style={styles.cell}>
-                        {transaction.createdAt
-                          ? new Date(transaction.createdAt).toLocaleDateString()
-                          : "-"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {transactions.length === 0 && (
-                <p style={{ padding: 20 }}>No transactions found.</p>
-              )}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginTop: 22 }}>
+              {[
+                ["Total Customers", stats.totalCustomers, Users], ["Active Customers", stats.activeCustomers, CheckCircle],
+                ["Administrators", stats.totalAdmins, ShieldCheck], ["Total Transactions", stats.totalTransactions, Receipt],
+                ["Successful Transactions", stats.successfulTransactions, Activity], ["Pending Transactions", stats.pendingTransactions, Clock]
+              ].map(([label, value, Icon]) => <div key={label} style={card}><Icon color="#2563eb" size={22} /><p style={{ color: "#78869a", fontSize: 13, marginBottom: 0 }}>{label}</p><div style={{ fontSize: 27, fontWeight: 800, marginTop: 10 }}>{Number(value || 0).toLocaleString()}</div></div>)}
             </div>
           )}
+
+          {!loading && tab === "Customers" && <>
+            <div style={{ display: "flex", gap: 9, marginTop: 18 }}>
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, email or phone..." style={{ flex: 1, minWidth: 0, padding: 12, border: "1px solid #dce3ed", borderRadius: 8 }} />
+              <button style={button} onClick={loadCustomers}><Search size={14} /> Search</button>
+            </div>
+            <div style={tableWrap}><table style={{ width: "100%", minWidth: 620, borderCollapse: "collapse" }}><thead><tr>{["Customer", "Email", "Phone", "Wallet", "Status"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{customers.map(c => <tr key={c._id}><td style={cell}>{c.fullName}</td><td style={cell}>{c.email}</td><td style={cell}>{c.phone}</td><td style={cell}>{money(c.walletBalance * 100)}</td><td style={cell}>{c.isActive ? "Active" : "Inactive"}</td></tr>)}</tbody></table>{!customers.length && <p style={{ padding: 18 }}>No customers found.</p>}</div>
+          </>}
+
+          {!loading && tab === "Transactions" && <div style={tableWrap}><table style={{ width: "100%", minWidth: 650, borderCollapse: "collapse" }}><thead><tr>{["Reference", "Customer", "Type", "Amount", "Status", "Date"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{transactions.map(t => <tr key={t._id || t.reference}><td style={cell}>{t.reference}</td><td style={cell}>{t.user?.fullName || "Unknown"}</td><td style={cell}>{t.type}</td><td style={cell}>{money(t.amountKobo)}</td><td style={cell}>{t.status}</td><td style={cell}>{t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "-"}</td></tr>)}</tbody></table>{!transactions.length && <p style={{ padding: 18 }}>No transactions found.</p>}</div>}
+
+          {!loading && tab === "Staff" && <>
+            <div style={{ ...card, marginTop: 18 }}>
+              <h3 style={{ marginTop: 0 }}>Staff accounts</h3>
+              <p style={{ color: "#718096", fontSize: 13 }}>Create administrator accounts and control whether existing staff accounts are active.</p>
+              {isSuperAdmin ? <form onSubmit={createStaff} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12 }}>
+                <input required placeholder="Staff full name" value={form.fullName} onChange={e => setForm({ ...form, fullName: e.target.value })} style={inputStyle} />
+                <input required type="email" placeholder="Staff email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} style={inputStyle} />
+                <input required placeholder="Phone number" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} style={inputStyle} />
+                <input required type="password" minLength={12} placeholder="Temporary password (12+ characters)" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} style={inputStyle} />
+                <div style={{ gridColumn: "1 / -1" }}><strong style={{ fontSize: 13 }}>Permissions</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 9, marginTop: 10 }}>{PERMISSIONS.map(([key, label]) => <label key={key} style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={form.permissions.includes(key)} onChange={() => togglePermission(key)} />{label}</label>)}</div></div>
+                <div style={{ gridColumn: "1 / -1" }}><button disabled={saving} style={{ ...button, opacity: saving ? .6 : 1 }}><UserPlus size={15} /> {saving ? "Creating..." : "Create staff account"}</button></div>
+              </form> : <p style={{ color: "#64748b", fontSize: 13 }}>Only the Super Admin can create staff accounts or change staff access.</p>}
+            </div>
+            <div style={tableWrap}><table style={{ width: "100%", minWidth: 650, borderCollapse: "collapse" }}><thead><tr>{["Staff member", "Email", "Phone", "Permissions", "Status", "Action"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{staff.map(member => <tr key={member._id}><td style={cell}>{member.fullName}</td><td style={cell}>{member.email}</td><td style={cell}>{member.phone}</td><td style={cell}>{(member.permissions || []).length}</td><td style={cell}>{member.isActive ? "Active" : "Suspended"}</td><td style={cell}>{isSuperAdmin && <button style={{ ...button, background: member.isActive ? "#b42318" : "#067647" }} onClick={() => changeStaffStatus(member)}>{member.isActive ? "Suspend" : "Activate"}</button>}</td></tr>)}</tbody></table>{!staff.length && <p style={{ padding: 18 }}>No staff accounts have been created yet.</p>}</div>
+          </>}
         </main>
       </div>
-
-      <style>{`
-        @media(max-width:700px) {
-          .admin-sidebar {
-            display:none;
-          }
-        }
-      `}</style>
+      <style>{`@media(max-width:700px){.nupe-admin-layout{display:block!important}.nupe-admin-layout aside{width:auto!important;border-right:0!important;border-bottom:1px solid #e5eaf1;display:flex;flex-wrap:wrap;gap:5px}.nupe-admin-layout aside>p,.nupe-admin-layout aside>div{display:none}.nupe-admin-layout aside button{width:auto!important;flex:1;justify-content:center;font-size:12px;padding:10px 7px!important}}`}</style>
     </div>
   );
 }
+
+const inputStyle = { width: "100%", boxSizing: "border-box", padding: 12, border: "1px solid #dce3ed", borderRadius: 8 };
