@@ -26,6 +26,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
   const [transactions, setTransactions] = useState([]);
   const [staff, setStaff] = useState([]);
   const [providers, setProviders] = useState([]);
+  const [geoStatus, setGeoStatus] = useState(null);
   const [providerForm, setProviderForm] = useState({ name: "", code: "", baseUrl: "", services: ["airtime", "data"], priority: 10, notes: "" });
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -68,7 +69,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
   }
   async function loadProviders() {
     setLoading(true); setError("");
-    try { const data = await request("/api/admin/providers"); setProviders(data.providers || []); }
+    try { const [data, status] = await Promise.all([request("/api/admin/providers"), request("/api/admin/geodnatech-status")]); setProviders(data.providers || []); setGeoStatus(status); }
     catch (e) { setError(e.message); } finally { setLoading(false); }
   }
   async function createProvider(event) {
@@ -208,6 +209,13 @@ export default function AdminDashboard({ token, user, onLogout }) {
           {!loading && tab === "Transactions" && <div style={tableWrap}><table style={{ width: "100%", minWidth: 650, borderCollapse: "collapse" }}><thead><tr>{["Reference", "Customer", "Type", "Amount", "Status", "Date"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{transactions.map(t => <tr key={t._id || t.reference}><td style={cell}>{t.reference}</td><td style={cell}>{t.user?.fullName || "Unknown"}</td><td style={cell}>{t.type}</td><td style={cell}>{money(t.amountKobo)}</td><td style={cell}>{t.status}</td><td style={cell}>{t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "-"}</td></tr>)}</tbody></table>{!transactions.length && <p style={{ padding: 18 }}>No transactions found.</p>}</div>}
 
           {!loading && tab === "API Providers" && <>
+            <div style={{ ...card, marginTop: 18, borderLeft: "4px solid #2563eb" }}>
+              <h3 style={{ marginTop: 0 }}>GeoNatech connection setup</h3>
+              <p style={{ color: "#64748b", fontSize: 13 }}>The API key is read only from the Render backend environment. It is never displayed in this portal.</p>
+              <p style={{ fontWeight: 700, color: geoStatus?.apiKeyConfigured ? "#067647" : "#b54708" }}>{geoStatus?.apiKeyConfigured ? "API key detected in backend" : "API key not configured yet"}</p>
+              <p style={{ fontSize: 13, color: "#64748b" }}>{geoStatus?.message || "Unable to check provider configuration."}</p>
+              <p style={{ fontSize: 12, color: "#64748b" }}>Network IDs: MTN 1 · GLO 2 · 9MOBILE 3 · AIRTEL 4</p>
+            </div>
             <div style={{ ...card, marginTop: 18 }}>
               <h3 style={{ marginTop: 0 }}>Register an API provider</h3>
               <p style={{ color: "#718096", fontSize: 13 }}>Save provider details and the services it supports. Providers remain disabled until credentials and a live connection are securely configured and verified.</p>
