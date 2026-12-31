@@ -9,6 +9,7 @@ const userRoutes = require("./routes/user");
 const walletRoutes = require("./routes/wallet");
 const paymentRoutes = require("./routes/payments");
 const webhookRoutes = require("./routes/webhook");
+const adminSetupRoutes = require("./routes/adminSetup");
 
 const app = express();
 
@@ -45,6 +46,9 @@ app.use("/api/wallet", walletRoutes);
 // Paystack routes
 app.use("/api/payments", paymentRoutes);
 app.use("/api/payments/webhook", webhookRoutes);
+
+// One-time Super Admin setup
+app.use("/api/admin", adminSetupRoutes);
 
 async function startServer() {
   try {
