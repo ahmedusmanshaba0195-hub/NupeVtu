@@ -1,79 +1,310 @@
-import React, { useState } from "react";
+
+import React, { useEffect, useState } from "react";
 import {
-  Wifi,
-  Smartphone,
-  Tv,
-  Zap,
-  Wallet,
-  ArrowDownToLine,
-  History,
-  Headphones,
-  Menu,
-  X,
-  ChevronRight,
-  ShieldCheck,
-  Clock3,
-  CheckCircle2,
-  Bell,
-  UserRound,
-  LogOut,
-  Plus,
+  Wifi, Smartphone, Tv, Zap, Wallet, History,
+  Headphones, Menu, X, ChevronRight, ShieldCheck,
+  Clock3, CheckCircle2, Bell, UserRound, Plus, LogOut
 } from "lucide-react";
+
+const API_URL = "https://nupevtu.onrender.com";
 
 const services = [
   { name: "Buy Data", detail: "Instant data bundles", icon: Wifi, color: "blue" },
   { name: "Buy Airtime", detail: "Recharge any network", icon: Smartphone, color: "green" },
   { name: "Cable TV", detail: "Renew your subscription", icon: Tv, color: "purple" },
-  { name: "Electricity", detail: "Pay utility bills", icon: Zap, color: "orange" },
+  { name: "Electricity", detail: "Pay utility bills", icon: Zap, color: "orange" }
 ];
 
-const activities = [
-  { title: "Welcome to NupeVtu", detail: "Your account is ready to set up", amount: "₦0.00", date: "Just now", icon: CheckCircle2 },
-];
+async function apiRequest(path, options = {}, token = "") {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.message || data.error || "Request failed. Please try again.");
+  }
+
+  return data;
+}
 
 export default function App() {
+  const [token, setToken] = useState(() => localStorage.getItem("nupevtu_token") || "");
+  const [user, setUser] = useState(null);
+  const [balance, setBalance] = useState(0);
+  const [transactions, setTransactions] = useState([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("Overview");
+
+  const [authMode, setAuthMode] = useState("login");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+
+  const [loading, setLoading] = useState(false);
+  const [pageLoading, setPageLoading] = useState(Boolean(token));
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const navItems = [
     { name: "Overview", icon: Wallet },
     { name: "Transactions", icon: History },
-    { name: "Support", icon: Headphones },
+    { name: "Support", icon: Headphones }
   ];
+
+  const formatMoney = (amount) =>
+    Number(amount || 0).toLocaleString("en-NG", {
+      style: "currency",
+      currency: "NGN",
+      minimumFractionDigits: 2
+    });
+
+  async function loadAccount(currentToken) {
+    const [profileData, balanceData, transactionData] = await Promise.all([
+      apiRequest("/api/user/profile", {}, currentToken),
+      apiRequest("/api/wallet/balance", {}, currentToken),
+      apiRequest("/api/wallet/transactions", {}, currentToken)
+    ]);
+
+    setUser(profileData.user || profileData);
+    setBalance(
+      balanceData.walletBalance ??
+      balanceData.balance ??
+      balanceData.user?.walletBalance ??
+      0
+    );
+    setTransactions(
+      transactionData.transactions ||
+      transactionData.data ||
+      []
+    );
+  }
+
+  useEffect(() => {
+    if (!token) {
+      setPageLoading(false);
+      return;
+    }
+
+    let active = true;
+
+    async function initialize() {
+      try {
+        await loadAccount(token);
+      } catch (err) {
+        if (active) {
+          localStorage.removeItem("nupevtu_token");
+          setToken("");
+          setUser(null);
+          setError("Your session has expired. Please log in again.");
+        }
+      } finally {
+        if (active) setPageLoading(false);
+      }
+    }
+
+    initialize();
+
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  async function handleAuth(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setLoading(true);
+
+    try {
+      const path = authMode === "login"
+        ? "/api/auth/login"
+        : "/api/auth/register";
+
+      const payload = authMode === "login"
+        ? { email, password }
+        : { fullName, email, phone, password };
+
+      const data = await apiRequest(path, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+
+      if (!data.token) {
+        throw new Error("The server did not return a login token.");
+      }
+
+      localStorage.setItem("nupevtu_token", data.token);
+      setUser(data.user || null);
+      setToken(data.token);
+      setNotice("Account authentication successful.");
+      setPassword("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem("nupevtu_token");
+    setToken("");
+    setUser(null);
+    setBalance(0);
+    setTransactions([]);
+    setActiveTab("Overview");
+    setNotice("You have logged out successfully.");
+    setError("");
+  }
+
+  async function refreshAccount() {
+    try {
+      await loadAccount(token);
+      setNotice("Account information refreshed.");
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  if (pageLoading) {
+    return (
+      <div style={centerStyle}>
+        <div style={authCardStyle}>
+          <h2 style={{ color: "#2563eb" }}>NupeVtu</h2>
+          <p>Loading your secure account...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!token || !user) {
+    return (
+      <div style={centerStyle}>
+        <form onSubmit={handleAuth} style={authCardStyle}>
+          <div style={logoStyle}>N</div>
+          <h1 style={{ margin: "12px 0 5px", color: "#0b1f3a" }}>
+            Nupe<span style={{ color: "#2563eb" }}>Vtu</span>
+          </h1>
+          <p style={{ color: "#718096", marginTop: 0 }}>
+            {authMode === "login"
+              ? "Welcome back! Log in to your account."
+              : "Create your NupeVtu customer account."}
+          </p>
+
+          {authMode === "register" && (
+            <>
+              <input
+                style={fieldStyle}
+                placeholder="Full name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+                minLength={2}
+              />
+              <input
+                style={fieldStyle}
+                placeholder="Phone number"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                required
+              />
+            </>
+          )}
+
+          <input
+            style={fieldStyle}
+            type="email"
+            placeholder="Email address"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+
+          <input
+            style={fieldStyle}
+            type="password"
+            placeholder="Password (minimum 8 characters)"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            minLength={8}
+          />
+
+          {error && <p style={errorStyle}>{error}</p>}
+          {notice && <p style={successStyle}>{notice}</p>}
+
+          <button type="submit" disabled={loading} style={submitStyle}>
+            {loading
+              ? "Please wait..."
+              : authMode === "login" ? "Log In" : "Create Account"}
+          </button>
+
+          <p style={{ color: "#718096", fontSize: 13, marginTop: 20 }}>
+            {authMode === "login"
+              ? "Don't have an account?"
+              : "Already have an account?"}
+            {" "}
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode(authMode === "login" ? "register" : "login");
+                setError("");
+                setNotice("");
+              }}
+              style={switchStyle}
+            >
+              {authMode === "login" ? "Register" : "Log In"}
+            </button>
+          </p>
+
+          <p style={{ color: "#9aa5b4", fontSize: 11 }}>
+            Your account is protected with secure authentication.
+          </p>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#home" aria-label="NupeVtu home">
+        <a className="brand" href="#home">
           <span className="brand-mark">N</span>
           <span>Nupe<span className="brand-accent">Vtu</span></span>
         </a>
 
-        <nav className="desktop-nav" aria-label="Main navigation">
+        <nav className="desktop-nav">
           {navItems.map((item) => (
             <button
               key={item.name}
               className={`nav-link ${activeTab === item.name ? "active" : ""}`}
               onClick={() => setActiveTab(item.name)}
             >
-              <item.icon size={17} />
-              {item.name}
+              <item.icon size={17} /> {item.name}
             </button>
           ))}
         </nav>
 
         <div className="top-actions">
-          <button className="icon-button notification-button" aria-label="Notifications">
+          <button className="icon-button" onClick={refreshAccount} title="Refresh account">
             <Bell size={19} />
-            <span className="notification-dot" />
           </button>
-          <button className="profile-button">
+          <button className="profile-button" onClick={logout}>
             <span className="avatar"><UserRound size={17} /></span>
-            <span className="profile-name">My Account</span>
+            <span className="profile-name">Log Out</span>
+            <LogOut size={15} />
           </button>
           <button
             className="icon-button mobile-menu-button"
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
             onClick={() => setMenuOpen(!menuOpen)}
           >
             {menuOpen ? <X size={22} /> : <Menu size={22} />}
@@ -95,6 +326,7 @@ export default function App() {
               <item.icon size={18} /> {item.name}
             </button>
           ))}
+          <button onClick={logout}><LogOut size={18} /> Log Out</button>
         </div>
       )}
 
@@ -102,85 +334,119 @@ export default function App() {
         <section className="welcome-row">
           <div>
             <p className="eyebrow">CUSTOMER DASHBOARD</p>
-            <h1>Welcome to NupeVtu <span>👋</span></h1>
-            <p className="welcome-subtitle">Your one-stop platform for fast and reliable digital services.</p>
+            <h1>Welcome, {user.fullName || "Customer"} 👋</h1>
+            <p className="welcome-subtitle">
+              Your one-stop platform for fast and reliable digital services.
+            </p>
           </div>
-          <div className="secure-label"><ShieldCheck size={16} /> Secure account</div>
+          <div className="secure-label">
+            <ShieldCheck size={16} /> Secure account
+          </div>
         </section>
+
+        {error && <p style={errorStyle}>{error}</p>}
+        {notice && <p style={successStyle}>{notice}</p>}
 
         <section className="balance-card">
           <div className="balance-card-top">
             <div>
               <p className="balance-label">Available wallet balance</p>
-              <h2>₦0.00</h2>
-              <p className="balance-note">Your wallet balance will appear here.</p>
+              <h2>{formatMoney(balance)}</h2>
+              <p className="balance-note">Your live NupeVtu wallet balance.</p>
             </div>
             <div className="wallet-symbol"><Wallet size={25} /></div>
           </div>
           <div className="balance-actions">
-            <button className="primary-button" onClick={() => alert("Wallet funding will be connected after backend and Paystack setup.")}>
+            <button
+              className="primary-button"
+              onClick={() => setNotice("Wallet funding will be connected to Paystack next.")}
+            >
               <Plus size={18} /> Fund Wallet
             </button>
-            <button className="light-button" onClick={() => setActiveTab("Transactions")}>
+            <button
+              className="light-button"
+              onClick={() => setActiveTab("Transactions")}
+            >
               <History size={17} /> View Transactions
             </button>
           </div>
         </section>
 
-        <section className="section-block">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">QUICK ACCESS</p>
-              <h2>Our Services</h2>
+        {activeTab === "Overview" && (
+          <section className="section-block">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">QUICK ACCESS</p>
+                <h2>Our Services</h2>
+              </div>
+              <span className="section-hint">Choose a service to get started</span>
             </div>
-            <span className="section-hint">Choose a service to get started</span>
-          </div>
-
-          <div className="service-grid">
-            {services.map((service) => (
-              <button
-                className="service-card"
-                key={service.name}
-                onClick={() => alert(`${service.name} will be activated when the VTU backend is connected.`)}
-              >
-                <span className={`service-icon ${service.color}`}><service.icon size={23} /></span>
-                <span className="service-text">
-                  <strong>{service.name}</strong>
-                  <small>{service.detail}</small>
-                </span>
-                <ChevronRight className="service-arrow" size={19} />
-              </button>
-            ))}
-          </div>
-        </section>
+            <div className="service-grid">
+              {services.map((service) => (
+                <button
+                  className="service-card"
+                  key={service.name}
+                  onClick={() => setNotice(`${service.name} will be connected next.`)}
+                >
+                  <span className={`service-icon ${service.color}`}>
+                    <service.icon size={23} />
+                  </span>
+                  <span className="service-text">
+                    <strong>{service.name}</strong>
+                    <small>{service.detail}</small>
+                  </span>
+                  <ChevronRight className="service-arrow" size={19} />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="section-block activity-section">
           <div className="section-heading">
             <div>
               <p className="eyebrow">YOUR ACCOUNT</p>
-              <h2>{activeTab === "Transactions" ? "Transactions" : activeTab === "Support" ? "Support centre" : "Recent Activity"}</h2>
+              <h2>
+                {activeTab === "Transactions"
+                  ? "Transactions"
+                  : activeTab === "Support" ? "Support centre" : "Recent Activity"}
+              </h2>
             </div>
-            <button className="text-button" onClick={() => setActiveTab("Transactions")}>View all <ChevronRight size={16} /></button>
+            <button className="text-button" onClick={refreshAccount}>
+              Refresh <ChevronRight size={16} />
+            </button>
           </div>
 
           {activeTab === "Support" ? (
             <div className="empty-state">
               <span className="empty-icon"><Headphones size={24} /></span>
               <strong>We're here to help</strong>
-              <p>Customer support will be available here once support channels are configured.</p>
+              <p>Customer support channels will be configured here.</p>
+            </div>
+          ) : transactions.length === 0 ? (
+            <div className="empty-state">
+              <span className="empty-icon"><History size={24} /></span>
+              <strong>No transactions yet</strong>
+              <p>Your account transactions will appear here when you start using NupeVtu.</p>
             </div>
           ) : (
             <div className="activity-list">
-              {activities.map((activity) => (
-                <div className="activity-item" key={activity.title}>
-                  <span className="activity-icon"><activity.icon size={19} /></span>
+              {transactions.map((item) => (
+                <div className="activity-item" key={item._id || item.reference}>
+                  <span className="activity-icon">
+                    <CheckCircle2 size={19} />
+                  </span>
                   <div className="activity-description">
-                    <strong>{activity.title}</strong>
-                    <small>{activity.detail}</small>
+                    <strong>{item.description || item.type || "Transaction"}</strong>
+                    <small>{item.status || "Pending"}</small>
                   </div>
                   <div className="activity-amount">
-                    <strong>{activity.amount}</strong>
-                    <small>{activity.date}</small>
+                    <strong>{formatMoney((item.amountKobo || 0) / 100)}</strong>
+                    <small>
+                      {item.createdAt
+                        ? new Date(item.createdAt).toLocaleDateString()
+                        : ""}
+                    </small>
                   </div>
                 </div>
               ))}
@@ -202,3 +468,86 @@ export default function App() {
     </div>
   );
 }
+
+const centerStyle = {
+  minHeight: "100vh",
+  background: "#f5f7fb",
+  display: "flex",
+  justifyContent: "center",
+  alignItems: "center",
+  padding: 20,
+  fontFamily: '"DM Sans", sans-serif'
+};
+
+const authCardStyle = {
+  width: "100%",
+  maxWidth: 420,
+  padding: 30,
+  background: "#fff",
+  border: "1px solid #e8edf4",
+  borderRadius: 20,
+  boxShadow: "0 15px 40px rgba(16,42,75,.08)",
+  textAlign: "center"
+};
+
+const logoStyle = {
+  width: 48,
+  height: 48,
+  margin: "0 auto",
+  display: "grid",
+  placeItems: "center",
+  color: "#fff",
+  background: "linear-gradient(145deg,#2563eb,#10b981)",
+  borderRadius: 13,
+  fontSize: 25,
+  fontWeight: 800
+};
+
+const fieldStyle = {
+  width: "100%",
+  padding: "14px",
+  marginTop: 12,
+  border: "1px solid #dfe6ef",
+  borderRadius: 10,
+  fontSize: 14,
+  outline: "none",
+  background: "#fff",
+  color: "#14243a"
+};
+
+const submitStyle = {
+  width: "100%",
+  padding: 14,
+  marginTop: 18,
+  border: 0,
+  borderRadius: 10,
+  background: "#2563eb",
+  color: "#fff",
+  fontSize: 14,
+  fontWeight: 700,
+  cursor: "pointer"
+};
+
+const switchStyle = {
+  border: 0,
+  background: "transparent",
+  color: "#2563eb",
+  fontWeight: 700,
+  cursor: "pointer"
+};
+
+const errorStyle = {
+  padding: 12,
+  color: "#b42318",
+  background: "#fef3f2",
+  borderRadius: 9,
+  fontSize: 13
+};
+
+const successStyle = {
+  padding: 12,
+  color: "#067647",
+  background: "#ecfdf3",
+  borderRadius: 9,
+  fontSize: 13
+};
