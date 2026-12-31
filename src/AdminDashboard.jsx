@@ -84,6 +84,16 @@ export default function AdminDashboard({ token, user, onLogout }) {
     try { const data = await request("/api/admin/transactions"); setTransactions(data.transactions || []); }
     catch (e) { setError(e.message); } finally { setLoading(false); }
   }
+  async function changeCustomerStatus(customer) {
+    setError(""); setNotice("");
+    try {
+      const data = await request(`/api/admin/customers/${customer._id}/status`, {
+        method: "PATCH", body: JSON.stringify({ isActive: !customer.isActive })
+      });
+      setNotice(data.message || "Customer status updated."); await loadCustomers();
+    } catch (e) { setError(e.message); }
+  }
+
   async function loadProviders() {
     setLoading(true); setError("");
     try { const [data, status] = await Promise.all([request("/api/admin/providers"), request("/api/admin/geodnatech-status")]); setProviders(data.providers || []); setGeoStatus(status); }
@@ -356,7 +366,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, email or phone..." style={{ flex: 1, minWidth: 0, padding: 12, border: "1px solid #dce3ed", borderRadius: 8 }} />
               <button style={button} onClick={loadCustomers}><Search size={14} /> Search</button>
             </div>
-            <div style={tableWrap}><table style={{ width: "100%", minWidth: 620, borderCollapse: "collapse" }}><thead><tr>{["Customer", "Email", "Phone", "Wallet", "Status"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{customers.map(c => <tr key={c._id}><td style={cell}>{c.fullName}</td><td style={cell}>{c.email}</td><td style={cell}>{c.phone}</td><td style={cell}>{money(c.walletBalance * 100)}</td><td style={cell}>{c.isActive ? "Active" : "Inactive"}</td></tr>)}</tbody></table>{!customers.length && <p style={{ padding: 18 }}>No customers found.</p>}</div>
+            <div style={tableWrap}><table style={{ width: "100%", minWidth: 620, borderCollapse: "collapse" }}><thead><tr>{["Customer", "Email", "Phone", "Wallet", "Status", "Action"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{customers.map(c => <tr key={c._id}><td style={cell}>{c.fullName}</td><td style={cell}>{c.email}</td><td style={cell}>{c.phone}</td><td style={cell}>{money(c.walletBalance * 100)}</td><td style={cell}>{c.isActive ? "Active" : "Suspended"}</td><td style={cell}><button style={{...button,background:c.isActive?"#b42318":"#067647"}} onClick={() => changeCustomerStatus(c)}>{c.isActive ? "Suspend" : "Activate"}</button></td></tr>)}</tbody></table>{!customers.length && <p style={{ padding: 18 }}>No customers found.</p>}</div>
           </>}
 
           {!loading && tab === "Transactions" && <div style={tableWrap}><table style={{ width: "100%", minWidth: 650, borderCollapse: "collapse" }}><thead><tr>{["Reference", "Customer", "Type", "Amount", "Status", "Date"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{transactions.map(t => <tr key={t._id || t.reference}><td style={cell}>{t.reference}</td><td style={cell}>{t.user?.fullName || "Unknown"}</td><td style={cell}>{t.type}</td><td style={cell}>{money(t.amountKobo)}</td><td style={cell}>{t.status}</td><td style={cell}>{t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "-"}</td></tr>)}</tbody></table>{!transactions.length && <p style={{ padding: 18 }}>No transactions found.</p>}</div>}
