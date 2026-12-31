@@ -40,8 +40,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [balance, setBalance] = useState(0);
   const [transactions, setTransactions] = useState([]);
-  const [announcements, setAnnouncements] = useState([]);
-  const [announcementsLoading, setAnnouncementsLoading] = useState(true);
+  const [announcementQueue, setAnnouncementQueue] = useState([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("Overview");
   const [dataNetwork, setDataNetwork] = useState("MTN");
@@ -95,22 +94,39 @@ export default function App() {
     setTransactions(transactionData.transactions || transactionData.data || []);
   }
 
+  function announcementStorageKey() {
+    const customerId = user?._id || user?.id || user?.email || "customer";
+    return `nupevtu_dismissed_announcements_${customerId}`;
+  }
+
   async function loadAnnouncements() {
-    setAnnouncementsLoading(true);
     try {
       const result = await apiRequest("/api/announcements");
       const items = result.announcements || result.data || [];
-      setAnnouncements(Array.isArray(items) ? items : []);
+      const dismissed = JSON.parse(localStorage.getItem(announcementStorageKey()) || "[]");
+      const unseen = (Array.isArray(items) ? items : []).filter(
+        (item) => item._id && !dismissed.includes(item._id)
+      );
+      setAnnouncementQueue(unseen);
     } catch (err) {
       console.error("Unable to load NupeVtu announcements:", err.message);
-    } finally {
-      setAnnouncementsLoading(false);
     }
   }
 
+  function dismissAnnouncement() {
+    const current = announcementQueue[0];
+    if (!current) return;
+    const key = announcementStorageKey();
+    const dismissed = JSON.parse(localStorage.getItem(key) || "[]");
+    if (!dismissed.includes(current._id)) {
+      localStorage.setItem(key, JSON.stringify([...dismissed, current._id]));
+    }
+    setAnnouncementQueue((items) => items.slice(1));
+  }
+
   useEffect(() => {
-    loadAnnouncements();
-  }, [token]);
+    if (token && user) loadAnnouncements();
+  }, [token, user?._id, user?.id, user?.email]);
 
   useEffect(() => {
     if (activeTab !== "Buy Data" || !token) return;
@@ -444,6 +460,31 @@ export default function App() {
         </div>
       )}
 
+      {announcementQueue.length > 0 && (
+        <div role="dialog" aria-modal="true" aria-labelledby="announcement-title" style={{
+          position: "fixed", inset: 0, zIndex: 10000, background: "rgba(8, 20, 40, 0.68)",
+          display: "flex", alignItems: "center", justifyContent: "center", padding: 20
+        }}>
+          <section style={{
+            position: "relative", width: "100%", maxWidth: 460, background: "#ffffff",
+            borderRadius: 18, padding: 24, boxShadow: "0 20px 60px rgba(0,0,0,.25)",
+            color: "#14243a"
+          }}>
+            <button type="button" onClick={dismissAnnouncement} aria-label="Close announcement" style={{
+              position: "absolute", top: 12, right: 12, border: 0, background: "#eef2f7",
+              borderRadius: 999, width: 34, height: 34, cursor: "pointer", fontSize: 20
+            }}>×</button>
+            <p style={{ margin: "0 0 8px", color: "#2563eb", fontSize: 12, fontWeight: 800, letterSpacing: 1 }}>NUPEVTU ANNOUNCEMENT</p>
+            <h2 id="announcement-title" style={{ margin: "0 34px 12px 0", fontSize: 22 }}>{announcementQueue[0].title}</h2>
+            <p style={{ margin: "0 0 22px", whiteSpace: "pre-wrap", lineHeight: 1.7 }}>{announcementQueue[0].message}</p>
+            <button type="button" onClick={dismissAnnouncement} style={{
+              width: "100%", border: 0, borderRadius: 10, padding: "13px 18px",
+              background: "#2563eb", color: "#fff", fontWeight: 700, cursor: "pointer"
+            }}>Got it</button>
+          </section>
+        </div>
+      )}
+
       <main className="main-content" id="home">
         <section className="welcome-row">
           <div>
@@ -458,35 +499,6 @@ export default function App() {
           </div>
         </section>
 
-        {(announcementsLoading || announcements.length > 0) && (
-          <section className="section-block" aria-label="Announcements">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">IMPORTANT UPDATES</p>
-                <h2>Notifications & Announcements</h2>
-              </div>
-            </div>
-            {announcementsLoading && announcements.length === 0 ? (
-              <p>Loading announcements...</p>
-            ) : (
-            <div style={{ display: "grid", gap: 12 }}>
-              {announcements.map((item) => (
-                <article key={item._id} style={{
-                  background: "#eff6ff", border: "1px solid #bfdbfe",
-                  borderLeft: "4px solid #2563eb", borderRadius: 12,
-                  padding: 16, color: "#14243a"
-                }}>
-                  <strong style={{ display: "block", marginBottom: 6 }}>{item.title}</strong>
-                  <p style={{ margin: "0 0 8px", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{item.message}</p>
-                  <small style={{ color: "#64748b" }}>
-                    {item.createdAt ? new Date(item.createdAt).toLocaleString("en-NG") : ""}
-                  </small>
-                </article>
-              ))}
-            </div>
-            )}
-          </section>
-        )}
         {error && <p style={errorStyle}>{error}</p>}
         {notice && <p style={successStyle}>{notice}</p>}
 
