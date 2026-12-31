@@ -418,7 +418,7 @@ router.get("/wallets", requirePermission("wallets.manage"), async (req, res) => 
     const search = String(req.query.search || "").trim();
     const filter = { role: "customer" };
     if (search) {
-      const safe = search.replace(/[.*+?^${}()|[\]\\]/g, "\\module.exports = router;");
+      const safe = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       filter.$or = [{ fullName: { $regex: safe, $options: "i" } }, { email: { $regex: safe, $options: "i" } }, { phone: { $regex: safe, $options: "i" } }];
     }
     const customers = await User.find(filter).select("fullName email phone walletBalance isActive").sort({ updatedAt: -1 }).limit(200).lean();
