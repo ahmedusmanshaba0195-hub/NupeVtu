@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const { protect, adminOnly, superAdminOnly } = require("../middleware/auth");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction");
+const DataPlan = require("../models/DataPlan");
 
 const router = express.Router();
 
@@ -307,6 +308,62 @@ router.get("/geodnatech-status", requirePermission("providers.manage"), (req, re
       ? "GeoNatech API key is present in the backend environment."
       : "Add GEODNATECH_API_KEY in the Render backend environment."
   });
+});
+
+
+// IMPORT THE VERIFIED SWIFTDATA-BASED GEODNATECH PLAN CATALOGUE
+router.post("/data-plans/import", requirePermission("plans.manage"), async (req, res) => {
+  try {
+    const plans = req.body?.plans;
+    if (!Array.isArray(plans) || plans.length < 1 || plans.length > 500) {
+      return res.status(400).json({ success: false, message: "Upload a valid data-plan catalogue (1–500 plans)." });
+    }
+    const networkIds = { MTN: 1, GLO: 2, "9MOBILE": 3, AIRTEL: 4 };
+    const seen = new Set();
+    const operations = [];
+    for (const item of plans) {
+      const id = String(item.providerPlanId || "").trim();
+      const network = String(item.network || "").trim().toUpperCase();
+      const cost = Number(item.supplierCost);
+      const price = Number(item.sellingPrice);
+      if (!id || !networkIds[network] || Number(item.providerNetworkId) !== networkIds[network] ||
+          !Number.isSafeInteger(cost) || cost < 1 || !Number.isSafeInteger(price) ||
+          price !== Math.ceil(cost * 1.15) || !item.planType || !item.dataSize || !item.validity) {
+        return res.status(400).json({ success: false, message: "A plan has missing or invalid fields, network IDs, or pricing. No plans were imported." });
+      }
+      const unique = network + ":" + id;
+      if (seen.has(unique)) return res.status(400).json({ success: false, message: "Duplicate provider plan ID detected. No plans were imported." });
+      seen.add(unique);
+      operations.push({
+        updateOne: {
+          filter: { provider: "geodnatech", providerPlanId: id },
+          update: { $set: {
+            provider: "geodnatech", providerPlanId: id, network,
+            providerNetworkId: networkIds[network],
+            planType: String(item.planType).trim(),
+            dataSize: String(item.dataSize).trim(),
+            validity: String(item.validity).trim(),
+            supplierCost: cost, sellingPrice: price,
+            markupPercent: 15, isActive: true
+          } },
+          upsert: true
+        }
+      });
+    }
+    const result = await DataPlan.bulkWrite(operations, { ordered: true });
+    const total = await DataPlan.countDocuments({ provider: "geodnatech", isActive: true });
+    return res.json({
+      success: true,
+      message: "Data plan catalogue imported successfully.",
+      received: plans.length,
+      inserted: result.upsertedCount || 0,
+      updated: result.modifiedCount || 0,
+      activeCatalogueCount: total
+    });
+  } catch (error) {
+    console.error("Import data plans error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to import data plans." });
+  }
 });
 
 module.exports = router;
