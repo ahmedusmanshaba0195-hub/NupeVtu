@@ -95,20 +95,22 @@ export default function App() {
     setTransactions(transactionData.transactions || transactionData.data || []);
   }
 
+  async function loadAnnouncements() {
+    setAnnouncementsLoading(true);
+    try {
+      const result = await apiRequest("/api/announcements");
+      const items = result.announcements || result.data || [];
+      setAnnouncements(Array.isArray(items) ? items : []);
+    } catch (err) {
+      console.error("Unable to load NupeVtu announcements:", err.message);
+    } finally {
+      setAnnouncementsLoading(false);
+    }
+  }
+
   useEffect(() => {
-    let active = true;
-    apiRequest("/api/announcements")
-      .then((result) => {
-        if (active) setAnnouncements(Array.isArray(result.announcements) ? result.announcements : []);
-      })
-      .catch((err) => {
-        console.error("Unable to load NupeVtu announcements:", err.message);
-      })
-      .finally(() => {
-        if (active) setAnnouncementsLoading(false);
-      });
-    return () => { active = false; };
-  }, []);
+    loadAnnouncements();
+  }, [token]);
 
   useEffect(() => {
     if (activeTab !== "Buy Data" || !token) return;
@@ -266,7 +268,7 @@ export default function App() {
 
   async function refreshAccount() {
     try {
-      await loadAccount(token);
+      await Promise.all([loadAccount(token), loadAnnouncements()]);
       setNotice("Account information refreshed.");
       setError("");
     } catch (err) {
@@ -456,7 +458,7 @@ export default function App() {
           </div>
         </section>
 
-        {announcements.length > 0 && (
+        {(announcementsLoading || announcements.length > 0) && (
           <section className="section-block" aria-label="Announcements">
             <div className="section-heading">
               <div>
@@ -464,6 +466,9 @@ export default function App() {
                 <h2>Notifications & Announcements</h2>
               </div>
             </div>
+            {announcementsLoading && announcements.length === 0 ? (
+              <p>Loading announcements...</p>
+            ) : (
             <div style={{ display: "grid", gap: 12 }}>
               {announcements.map((item) => (
                 <article key={item._id} style={{
@@ -479,6 +484,7 @@ export default function App() {
                 </article>
               ))}
             </div>
+            )}
           </section>
         )}
         {error && <p style={errorStyle}>{error}</p>}
