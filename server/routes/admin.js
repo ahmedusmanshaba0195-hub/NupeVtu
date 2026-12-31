@@ -293,4 +293,20 @@ router.patch("/providers/:id/status", requirePermission("providers.manage"), asy
   }
 });
 
+
+// GEODNATECH SERVER CONFIGURATION STATUS
+router.get("/geodnatech-status", superAdminOnly, (req, res) => {
+  const configured = Boolean(String(process.env.GEODNATECH_API_KEY || "").trim());
+  return res.json({
+    success: true,
+    provider: "GeoNatech",
+    apiKeyConfigured: configured,
+    baseUrl: "https://geodnatech.com/api",
+    networkIds: { MTN: 1, GLO: 2, "9MOBILE": 3, AIRTEL: 4 },
+    message: configured
+      ? "GeoNatech API key is present in the backend environment."
+      : "Add GEODNATECH_API_KEY in the Render backend environment."
+  });
+});
+
 module.exports = router;
