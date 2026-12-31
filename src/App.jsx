@@ -1,5 +1,6 @@
 
 import React, { useEffect, useState } from "react";
+import AdminSetup from "./AdminSetup";
 import {
   Wifi, Smartphone, Tv, Zap, Wallet, History,
   Headphones, Menu, X, ChevronRight, ShieldCheck,
@@ -35,6 +36,11 @@ async function apiRequest(path, options = {}, token = "") {
 }
 
 export default function App() {
+  // Temporary first Super Admin setup page.
+  if (window.location.pathname === "/admin-setup") {
+    return <AdminSetup />;
+  }
+
   const [token, setToken] = useState(() => localStorage.getItem("nupevtu_token") || "");
   const [user, setUser] = useState(null);
   const [balance, setBalance] = useState(0);
@@ -80,11 +86,7 @@ export default function App() {
       balanceData.user?.walletBalance ??
       0
     );
-    setTransactions(
-      transactionData.transactions ||
-      transactionData.data ||
-      []
-    );
+    setTransactions(transactionData.transactions || transactionData.data || []);
   }
 
   useEffect(() => {
@@ -243,15 +245,11 @@ export default function App() {
           {notice && <p style={successStyle}>{notice}</p>}
 
           <button type="submit" disabled={loading} style={submitStyle}>
-            {loading
-              ? "Please wait..."
-              : authMode === "login" ? "Log In" : "Create Account"}
+            {loading ? "Please wait..." : authMode === "login" ? "Log In" : "Create Account"}
           </button>
 
           <p style={{ color: "#718096", fontSize: 13, marginTop: 20 }}>
-            {authMode === "login"
-              ? "Don't have an account?"
-              : "Already have an account?"}
+            {authMode === "login" ? "Don't have an account?" : "Already have an account?"}
             {" "}
             <button
               type="button"
@@ -433,9 +431,7 @@ export default function App() {
             <div className="activity-list">
               {transactions.map((item) => (
                 <div className="activity-item" key={item._id || item.reference}>
-                  <span className="activity-icon">
-                    <CheckCircle2 size={19} />
-                  </span>
+                  <span className="activity-icon"><CheckCircle2 size={19} /></span>
                   <div className="activity-description">
                     <strong>{item.description || item.type || "Transaction"}</strong>
                     <small>{item.status || "Pending"}</small>
@@ -443,9 +439,7 @@ export default function App() {
                   <div className="activity-amount">
                     <strong>{formatMoney((item.amountKobo || 0) / 100)}</strong>
                     <small>
-                      {item.createdAt
-                        ? new Date(item.createdAt).toLocaleDateString()
-                        : ""}
+                      {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ""}
                     </small>
                   </div>
                 </div>
