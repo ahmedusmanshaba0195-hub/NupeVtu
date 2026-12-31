@@ -99,15 +99,41 @@ export default function AdminDashboard({ token, user, onLogout }) {
     if (!planFile) { setError("Choose the NupeVtu data-plan CSV file first."); return; }
     setPlanImporting(true); setError(""); setNotice("");
     try {
-      const raw = (await planFile.text()).replace(/^\uFEFF/, "").replace(/\r/g, "").trim();
-      const lines = raw.split("\n").filter(Boolean);
-      const headers = lines.shift().split(",").map(x => x.trim());
+      const raw = (await planFile.text()).replace(/^\\uFEFF/, "").trim();
+      // Parse quoted CSV fields correctly; plan descriptions can contain commas.
+      function parseCsvLine(line) {
+        const cells = [];
+        let value = "";
+        let quoted = false;
+        for (let i = 0; i < line.length; i += 1) {
+          const char = line[i];
+          if (char === '"' && quoted && line[i + 1] === '"') {
+            value += '"';
+            i += 1;
+          } else if (char === '"') {
+            quoted = !quoted;
+          } else if (char === "," && !quoted) {
+            cells.push(value);
+            value = "";
+          } else {
+            value += char;
+          }
+        }
+        cells.push(value);
+        if (quoted) throw new Error("The CSV contains an unfinished quoted field.");
+        return cells;
+      }
+      const lines = raw.split(/\\r?\\n/).filter(line => line.trim());
+      const headers = parseCsvLine(lines.shift()).map(x => x.trim());
       const index = key => headers.indexOf(key);
       const required = ["providerPlanId","network","providerNetworkId","planType","dataSize","validity","supplierCost","sellingPrice"];
       if (required.some(key => index(key) < 0)) throw new Error("This is not the NupeVtu GeoNatech plan CSV.");
-      const plans = lines.map(line => {
-        const cells = line.split(",");
-        return Object.fromEntries(required.map(key => [key, key === "providerNetworkId" || key === "supplierCost" || key === "sellingPrice" ? Number(cells[index(key)]) : String(cells[index(key)] || "").trim()]));
+      const plans = lines.map((line, rowIndex) => {
+        const cells = parseCsvLine(line);
+        if (cells.length !== headers.length) {
+          throw new Error(`CSV row ${rowIndex + 2} has ${cells.length} columns; expected ${headers.length}. Check the file formatting.`);
+        }
+        return Object.fromEntries(required.map(key => [key, key === "providerNetworkId" || key === "supplierCost" || key === "sellingPrice" ? Number(String(cells[index(key)]).trim()) : String(cells[index(key)] || "").trim()]));
       });
       if (!plans.length || plans.length > 500) throw new Error("The CSV must contain between 1 and 500 plans.");
       const data = await request("/api/admin/data-plans/import", { method: "POST", body: JSON.stringify({ plans }) });
