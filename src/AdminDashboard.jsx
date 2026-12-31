@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   LayoutDashboard, Users, Receipt, RefreshCw, LogOut, Search,
-  ShieldCheck, Activity, Clock, CheckCircle, UserPlus, UserCog
+  ShieldCheck, Activity, Clock, CheckCircle, UserPlus, UserCog, PlugZap
 } from "lucide-react";
 
 const API_URL = "https://nupevtu.onrender.com";
@@ -25,6 +25,8 @@ export default function AdminDashboard({ token, user, onLogout }) {
   const [customers, setCustomers] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [staff, setStaff] = useState([]);
+  const [providers, setProviders] = useState([]);
+  const [providerForm, setProviderForm] = useState({ name: "", code: "", baseUrl: "", services: ["airtime", "data"], priority: 10, notes: "" });
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -64,6 +66,30 @@ export default function AdminDashboard({ token, user, onLogout }) {
     try { const data = await request("/api/admin/transactions"); setTransactions(data.transactions || []); }
     catch (e) { setError(e.message); } finally { setLoading(false); }
   }
+  async function loadProviders() {
+    setLoading(true); setError("");
+    try { const data = await request("/api/admin/providers"); setProviders(data.providers || []); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function createProvider(event) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    try {
+      const data = await request("/api/admin/providers", { method: "POST", body: JSON.stringify(providerForm) });
+      setNotice(data.message || "Provider saved.");
+      setProviderForm({ name: "", code: "", baseUrl: "", services: ["airtime", "data"], priority: 10, notes: "" });
+      await loadProviders();
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+  function toggleProviderService(service) {
+    setProviderForm(current => ({ ...current, services: current.services.includes(service) ? current.services.filter(x => x !== service) : [...current.services, service] }));
+  }
+  async function disableProvider(provider) {
+    setError(""); setNotice("");
+    try {
+      const data = await request(`/api/admin/providers/${provider._id}/status`, { method: "PATCH", body: JSON.stringify({ isActive: false }) });
+      setNotice(data.message || "Provider disabled."); await loadProviders();
+    } catch (e) { setError(e.message); }
+  }
   async function loadStaff() {
     setLoading(true); setError("");
     try { const data = await request("/api/admin/staff"); setStaff(data.staff || []); }
@@ -75,6 +101,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
     if (tab === "Customers") loadCustomers();
     if (tab === "Transactions") loadTransactions();
     if (tab === "Staff") loadStaff();
+    if (tab === "API Providers") loadProviders();
   }, [tab, token]);
 
   function money(kobo) {
@@ -112,7 +139,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
 
   const nav = [
     ["Dashboard", LayoutDashboard], ["Customers", Users],
-    ["Transactions", Receipt], ["Staff", UserCog]
+    ["Transactions", Receipt], ["Staff", UserCog], ["API Providers", PlugZap]
   ];
   const button = { border: 0, borderRadius: 8, padding: "10px 14px", background: "#2563eb", color: "#fff", fontWeight: 700, cursor: "pointer" };
   const card = { background: "#fff", border: "1px solid #e7edf5", borderRadius: 13, padding: 18 };
@@ -124,6 +151,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
     if (tab === "Customers") return loadCustomers();
     if (tab === "Transactions") return loadTransactions();
     if (tab === "Staff") return loadStaff();
+    if (tab === "API Providers") return loadProviders();
   }
 
   return (
@@ -179,6 +207,22 @@ export default function AdminDashboard({ token, user, onLogout }) {
 
           {!loading && tab === "Transactions" && <div style={tableWrap}><table style={{ width: "100%", minWidth: 650, borderCollapse: "collapse" }}><thead><tr>{["Reference", "Customer", "Type", "Amount", "Status", "Date"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{transactions.map(t => <tr key={t._id || t.reference}><td style={cell}>{t.reference}</td><td style={cell}>{t.user?.fullName || "Unknown"}</td><td style={cell}>{t.type}</td><td style={cell}>{money(t.amountKobo)}</td><td style={cell}>{t.status}</td><td style={cell}>{t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "-"}</td></tr>)}</tbody></table>{!transactions.length && <p style={{ padding: 18 }}>No transactions found.</p>}</div>}
 
+          {!loading && tab === "API Providers" && <>
+            <div style={{ ...card, marginTop: 18 }}>
+              <h3 style={{ marginTop: 0 }}>Register an API provider</h3>
+              <p style={{ color: "#718096", fontSize: 13 }}>Save provider details and the services it supports. Providers remain disabled until credentials and a live connection are securely configured and verified.</p>
+              <form onSubmit={createProvider} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12 }}>
+                <input required placeholder="Provider name (e.g. Databills)" value={providerForm.name} onChange={e => setProviderForm({ ...providerForm, name: e.target.value })} style={inputStyle} />
+                <input required placeholder="Unique code (e.g. databills)" value={providerForm.code} onChange={e => setProviderForm({ ...providerForm, code: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "") })} style={inputStyle} />
+                <input required type="url" placeholder="HTTPS API base URL" value={providerForm.baseUrl} onChange={e => setProviderForm({ ...providerForm, baseUrl: e.target.value })} style={inputStyle} />
+                <input type="number" min="1" max="999" placeholder="Priority (1 is highest)" value={providerForm.priority} onChange={e => setProviderForm({ ...providerForm, priority: Number(e.target.value) })} style={inputStyle} />
+                <textarea placeholder="Notes (optional)" value={providerForm.notes} onChange={e => setProviderForm({ ...providerForm, notes: e.target.value })} style={{ ...inputStyle, minHeight: 70 }} />
+                <div style={{ gridColumn: "1 / -1" }}><strong style={{ fontSize: 13 }}>Supported services</strong><div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 10 }}>{[["airtime","Airtime"],["data","Data"],["cable_tv","Cable TV"],["electricity","Electricity"],["exam_pins","Exam PINs"]].map(([key,label]) => <label key={key} style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={providerForm.services.includes(key)} onChange={() => toggleProviderService(key)} />{label}</label>)}</div></div>
+                <div style={{ gridColumn: "1 / -1" }}><button disabled={saving} style={{ ...button, opacity: saving ? .6 : 1 }}>{saving ? "Saving..." : "Save API provider"}</button></div>
+              </form>
+            </div>
+            <div style={tableWrap}><table style={{ width: "100%", minWidth: 700, borderCollapse: "collapse" }}><thead><tr>{["Provider","Code","API URL","Services","Priority","Connection","Status","Action"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{providers.map(provider => <tr key={provider._id}><td style={cell}>{provider.name}</td><td style={cell}>{provider.code}</td><td style={{ ...cell, maxWidth: 220, overflowWrap: "anywhere" }}>{provider.baseUrl}</td><td style={cell}>{(provider.services || []).join(", ") || "None"}</td><td style={cell}>{provider.priority}</td><td style={cell}>{provider.credentialsConfigured ? "Credentials configured" : "Not configured"}</td><td style={cell}>{provider.isActive ? "Active" : "Disabled"}</td><td style={cell}><button style={{ ...button, background: "#b42318" }} onClick={() => disableProvider(provider)} disabled={!provider.isActive}>Disable</button></td></tr>)}</tbody></table>{!providers.length && <p style={{ padding: 18 }}>No API providers registered yet.</p>}</div>
+          </>}
           {!loading && tab === "Staff" && <>
             <div style={{ ...card, marginTop: 18 }}>
               <h3 style={{ marginTop: 0 }}>Staff accounts</h3>
