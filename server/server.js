@@ -17,7 +17,7 @@ const app = express();
 app.use(cors());
 
 app.use(express.json({
-  limit: "10kb",
+  limit: "200kb",
   verify: (req, res, buffer) => {
     if (req.originalUrl === "/api/payments/webhook") {
       req.rawBody = Buffer.from(buffer);
