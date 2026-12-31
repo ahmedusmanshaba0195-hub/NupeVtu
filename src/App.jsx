@@ -482,7 +482,7 @@ export default function App() {
           </section>
         )}
         {error && <p style={errorStyle}>{error}</p>}
-        {notice && <p style={successStyle}>{notice}</p>
+        {notice && <p style={successStyle}>{notice}</p>}
 
         <section className="balance-card">
           <div className="balance-card-top">
