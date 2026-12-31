@@ -311,7 +311,9 @@ router.get("/geodnatech-status", requirePermission("providers.manage"), (req, re
 });
 
 
-// IMPORT THE VERIFIED SWIFTDATA-BASED GEODNATECH PLAN CATALOGUE
+// IMPORT AND SYNC THE GEODNATECH PLAN CATALOGUE
+// Plans missing from the uploaded file are deactivated so removed plans
+// (such as MTN Gifting and Awoof) no longer appear to customers.
 router.post("/data-plans/import", requirePermission("plans.manage"), async (req, res) => {
   try {
     const plans = req.body?.plans;
@@ -321,6 +323,7 @@ router.post("/data-plans/import", requirePermission("plans.manage"), async (req,
     const networkIds = { MTN: 1, GLO: 2, "9MOBILE": 3, AIRTEL: 4 };
     const seen = new Set();
     const operations = [];
+    const providerPlanIds = [];
     for (const item of plans) {
       const id = String(item.providerPlanId || "").trim();
       const network = String(item.network || "").trim().toUpperCase();
@@ -329,11 +332,12 @@ router.post("/data-plans/import", requirePermission("plans.manage"), async (req,
       if (!id || !networkIds[network] || Number(item.providerNetworkId) !== networkIds[network] ||
           !Number.isSafeInteger(cost) || cost < 1 || !Number.isSafeInteger(price) ||
           price !== Math.ceil(cost * 1.15) || !item.planType || !item.dataSize || !item.validity) {
-        return res.status(400).json({ success: false, message: "A plan has missing or invalid fields, network IDs, or pricing. No plans were imported." });
+        return res.status(400).json({ success: false, message: "A plan has missing or invalid fields, network IDs, or pricing. No plans were changed." });
       }
       const unique = network + ":" + id;
-      if (seen.has(unique)) return res.status(400).json({ success: false, message: "Duplicate provider plan ID detected. No plans were imported." });
+      if (seen.has(unique)) return res.status(400).json({ success: false, message: "Duplicate provider plan ID detected. No plans were changed." });
       seen.add(unique);
+      providerPlanIds.push(id);
       operations.push({
         updateOne: {
           filter: { provider: "geodnatech", providerPlanId: id },
@@ -351,13 +355,18 @@ router.post("/data-plans/import", requirePermission("plans.manage"), async (req,
       });
     }
     const result = await DataPlan.bulkWrite(operations, { ordered: true });
+    const deactivated = await DataPlan.updateMany(
+      { provider: "geodnatech", providerPlanId: { $nin: providerPlanIds }, isActive: true },
+      { $set: { isActive: false } }
+    );
     const total = await DataPlan.countDocuments({ provider: "geodnatech", isActive: true });
     return res.json({
       success: true,
-      message: "Data plan catalogue imported successfully.",
+      message: "Data plan catalogue synchronized successfully.",
       received: plans.length,
       inserted: result.upsertedCount || 0,
       updated: result.modifiedCount || 0,
+      deactivated: deactivated.modifiedCount || 0,
       activeCatalogueCount: total
     });
   } catch (error) {
