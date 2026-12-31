@@ -92,5 +92,6 @@ module.exports = {
   NETWORKS,
   getGeoNatechConfig,
   getGeoNatechNetwork,
-  purchaseData
+  purchaseData,
+  purchaseAirtime
 };
