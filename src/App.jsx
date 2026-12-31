@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from "react";
-import AdminSetup from "./AdminSetup";
+import AdminDashboard from "./AdminDashboard";
 import {
   Wifi, Smartphone, Tv, Zap, Wallet, History,
   Headphones, Menu, X, ChevronRight, ShieldCheck,
@@ -36,11 +36,6 @@ async function apiRequest(path, options = {}, token = "") {
 }
 
 export default function App() {
-  // Temporary first Super Admin setup page.
-  if (window.location.pathname === "/admin-setup") {
-    return <AdminSetup />;
-  }
-
   const [token, setToken] = useState(() => localStorage.getItem("nupevtu_token") || "");
   const [user, setUser] = useState(null);
   const [balance, setBalance] = useState(0);
@@ -162,8 +157,9 @@ export default function App() {
     setBalance(0);
     setTransactions([]);
     setActiveTab("Overview");
-    setNotice("You have logged out successfully.");
+    setNotice("");
     setError("");
+    setAuthMode("login");
   }
 
   async function refreshAccount() {
@@ -245,11 +241,15 @@ export default function App() {
           {notice && <p style={successStyle}>{notice}</p>}
 
           <button type="submit" disabled={loading} style={submitStyle}>
-            {loading ? "Please wait..." : authMode === "login" ? "Log In" : "Create Account"}
+            {loading
+              ? "Please wait..."
+              : authMode === "login" ? "Log In" : "Create Account"}
           </button>
 
           <p style={{ color: "#718096", fontSize: 13, marginTop: 20 }}>
-            {authMode === "login" ? "Don't have an account?" : "Already have an account?"}
+            {authMode === "login"
+              ? "Don't have an account?"
+              : "Already have an account?"}
             {" "}
             <button
               type="button"
@@ -272,6 +272,18 @@ export default function App() {
     );
   }
 
+  // ADMIN AND SUPER ADMIN DASHBOARD
+  if (user.role === "admin" || user.role === "super_admin") {
+    return (
+      <AdminDashboard
+        token={token}
+        user={user}
+        onLogout={logout}
+      />
+    );
+  }
+
+  // CUSTOMER DASHBOARD
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -407,7 +419,9 @@ export default function App() {
               <h2>
                 {activeTab === "Transactions"
                   ? "Transactions"
-                  : activeTab === "Support" ? "Support centre" : "Recent Activity"}
+                  : activeTab === "Support"
+                    ? "Support centre"
+                    : "Recent Activity"}
               </h2>
             </div>
             <button className="text-button" onClick={refreshAccount}>
@@ -439,7 +453,9 @@ export default function App() {
                   <div className="activity-amount">
                     <strong>{formatMoney((item.amountKobo || 0) / 100)}</strong>
                     <small>
-                      {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ""}
+                      {item.createdAt
+                        ? new Date(item.createdAt).toLocaleDateString()
+                        : ""}
                     </small>
                   </div>
                 </div>
@@ -506,7 +522,8 @@ const fieldStyle = {
   fontSize: 14,
   outline: "none",
   background: "#fff",
-  color: "#14243a"
+  color: "#14243a",
+  boxSizing: "border-box"
 };
 
 const submitStyle = {
