@@ -55,6 +55,38 @@ async function purchaseData({ network, phone, planId }) {
   return { httpOk: response.ok, status: response.status, data, raw };
 }
 
+
+async function purchaseAirtime({ network, phone, amount }) {
+  const config = getGeoNatechConfig();
+  if (!config.configured) {
+    const error = new Error("GeoNatech API key is not configured on the backend.");
+    error.code = "PROVIDER_NOT_CONFIGURED";
+    throw error;
+  }
+  const mapped = getGeoNatechNetwork(network);
+  if (!mapped) throw new Error("Unsupported network.");
+  const response = await fetch(`${config.baseUrl}/topup/`, {
+    method: "POST",
+    headers: {
+      Authorization: `Token ${config.apiKey}`,
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify({
+      network: mapped.geodnatechId,
+      amount: Number(amount),
+      mobile_number: phone,
+      Ported_number: true,
+      airtime_type: "VTU"
+    }),
+    signal: AbortSignal.timeout(30000)
+  });
+  const raw = await response.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (_) { data = null; }
+  return { httpOk: response.ok, status: response.status, data, raw };
+}
+
 module.exports = {
   GEO_BASE_URL,
   NETWORKS,
