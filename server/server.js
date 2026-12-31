@@ -9,12 +9,12 @@ const userRoutes = require("./routes/user");
 const walletRoutes = require("./routes/wallet");
 const paymentRoutes = require("./routes/payments");
 const webhookRoutes = require("./routes/webhook");
+const adminRoutes = require("./routes/admin");
 
 const app = express();
 
 app.use(cors());
 
-// Preserve the original request body for Paystack signature verification.
 app.use(express.json({
   limit: "10kb",
   verify: (req, res, buffer) => {
@@ -38,16 +38,17 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Customer authentication
+// CUSTOMER ROUTES
 app.use("/api/auth", authRoutes);
-
-// Customer account and wallet
 app.use("/api/user", userRoutes);
 app.use("/api/wallet", walletRoutes);
 
-// Paystack payment routes
+// PAYMENT ROUTES
 app.use("/api/payments", paymentRoutes);
 app.use("/api/payments/webhook", webhookRoutes);
+
+// ADMIN ROUTES
+app.use("/api/admin", adminRoutes);
 
 async function startServer() {
   try {
