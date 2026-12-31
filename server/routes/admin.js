@@ -295,7 +295,7 @@ router.patch("/providers/:id/status", requirePermission("providers.manage"), asy
 
 
 // GEODNATECH SERVER CONFIGURATION STATUS
-router.get("/geodnatech-status", superAdminOnly, (req, res) => {
+router.get("/geodnatech-status", requirePermission("providers.manage"), (req, res) => {
   const configured = Boolean(String(process.env.GEODNATECH_API_KEY || "").trim());
   return res.json({
     success: true,
