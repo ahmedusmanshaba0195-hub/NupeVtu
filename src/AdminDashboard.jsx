@@ -27,6 +27,20 @@ export default function AdminDashboard({ token, user, onLogout }) {
   const [transactions, setTransactions] = useState([]);
   const [staff, setStaff] = useState([]);
   const [providers, setProviders] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [wallets, setWallets] = useState([]);
+  const [walletAdjustments, setWalletAdjustments] = useState([]);
+  const [walletTarget, setWalletTarget] = useState("");
+  const [walletAmount, setWalletAmount] = useState("");
+  const [walletDirection, setWalletDirection] = useState("credit");
+  const [walletReason, setWalletReason] = useState("");
+  const [supportTickets, setSupportTickets] = useState([]);
+  const [supportDrafts, setSupportDrafts] = useState({});
+  const [announcements, setAnnouncements] = useState([]);
+  const [announcementForm, setAnnouncementForm] = useState({ title: "", message: "", audience: "all" });
+  const [reports, setReports] = useState(null);
+  const [settings, setSettings] = useState({ maintenanceMode: false, newRegistrations: true, supportEmail: "" });
+
   const [geoStatus, setGeoStatus] = useState(null);
   const [planFile, setPlanFile] = useState(null);
   const [planImporting, setPlanImporting] = useState(false);
@@ -143,6 +157,79 @@ export default function AdminDashboard({ token, user, onLogout }) {
     finally { setPlanImporting(false); }
   }
 
+  async function loadOrders() {
+    setLoading(true); setError("");
+    try { const data = await request("/api/admin/orders"); setOrders(data.orders || []); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function loadWallets() {
+    setLoading(true); setError("");
+    try { const data = await request("/api/admin/wallets"); setWallets(data.customers || []); setWalletAdjustments(data.adjustments || []); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function loadSupport() {
+    setLoading(true); setError("");
+    try { const data = await request("/api/admin/support"); setSupportTickets(data.tickets || []); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function loadAnnouncements() {
+    setLoading(true); setError("");
+    try { const data = await request("/api/admin/announcements"); setAnnouncements(data.announcements || []); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function loadReports() {
+    setLoading(true); setError("");
+    try { setReports(await request("/api/admin/reports")); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function loadSettings() {
+    setLoading(true); setError("");
+    try { const data = await request("/api/admin/settings"); setSettings(data.settings); }
+    catch (e) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function adjustWallet(event) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    try {
+      const data = await request(`/api/admin/wallets/${walletTarget}/adjust`, {
+        method: "POST", body: JSON.stringify({ amount: Number(walletAmount), direction: walletDirection, reason: walletReason })
+      });
+      setNotice(data.message || "Wallet updated.");
+      setWalletAmount(""); setWalletReason(""); await loadWallets();
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+  async function updateSupport(ticket) {
+    setError(""); setNotice("");
+    const draft = supportDrafts[ticket._id] || {};
+    try {
+      const data = await request(`/api/admin/support/${ticket._id}`, {
+        method: "PATCH", body: JSON.stringify({ status: draft.status || ticket.status, ...(draft.reply ? { adminReply: draft.reply } : {}) })
+      });
+      setNotice(data.message || "Support ticket updated."); await loadSupport();
+    } catch (e) { setError(e.message); }
+  }
+  async function createAnnouncement(event) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    try {
+      const data = await request("/api/admin/announcements", { method: "POST", body: JSON.stringify(announcementForm) });
+      setNotice(data.message || "Announcement published.");
+      setAnnouncementForm({ title: "", message: "", audience: "all" }); await loadAnnouncements();
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+  async function toggleAnnouncement(item) {
+    setError(""); setNotice("");
+    try {
+      const data = await request(`/api/admin/announcements/${item._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !item.isActive }) });
+      setNotice(data.message || "Announcement updated."); await loadAnnouncements();
+    } catch (e) { setError(e.message); }
+  }
+  async function saveSettings(event) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    try {
+      const data = await request("/api/admin/settings", { method: "PATCH", body: JSON.stringify(settings) });
+      setSettings(data.settings); setNotice(data.message || "Settings saved.");
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+
   async function loadStaff() {
     setLoading(true); setError("");
     try { const data = await request("/api/admin/staff"); setStaff(data.staff || []); }
@@ -155,6 +242,12 @@ export default function AdminDashboard({ token, user, onLogout }) {
     if (tab === "Transactions") loadTransactions();
     if (tab === "Staff") loadStaff();
     if (tab === "API Providers") loadProviders();
+    if (tab === "Orders") loadOrders();
+    if (tab === "Wallets") loadWallets();
+    if (tab === "Support") loadSupport();
+    if (tab === "Announcements") loadAnnouncements();
+    if (tab === "Reports") loadReports();
+    if (tab === "Settings") loadSettings();
   }, [tab, token]);
 
   function money(kobo) {
@@ -207,6 +300,12 @@ export default function AdminDashboard({ token, user, onLogout }) {
     if (tab === "Transactions") return loadTransactions();
     if (tab === "Staff") return loadStaff();
     if (tab === "API Providers") return loadProviders();
+    if (tab === "Orders") return loadOrders();
+    if (tab === "Wallets") return loadWallets();
+    if (tab === "Support") return loadSupport();
+    if (tab === "Announcements") return loadAnnouncements();
+    if (tab === "Reports") return loadReports();
+    if (tab === "Settings") return loadSettings();
   }
 
   return (
