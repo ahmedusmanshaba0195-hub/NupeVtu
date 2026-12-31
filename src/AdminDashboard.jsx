@@ -400,21 +400,66 @@ export default function AdminDashboard({ token, user, onLogout }) {
             <div style={tableWrap}><table style={{ width: "100%", minWidth: 700, borderCollapse: "collapse" }}><thead><tr>{["Provider","Code","API URL","Services","Priority","Connection","Status","Action"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{providers.map(provider => <tr key={provider._id}><td style={cell}>{provider.name}</td><td style={cell}>{provider.code}</td><td style={{ ...cell, maxWidth: 220, overflowWrap: "anywhere" }}>{provider.baseUrl}</td><td style={cell}>{(provider.services || []).join(", ") || "None"}</td><td style={cell}>{provider.priority}</td><td style={cell}>{provider.credentialsConfigured ? "Credentials configured" : "Not configured"}</td><td style={cell}>{provider.isActive ? "Active" : "Disabled"}</td><td style={cell}><button style={{ ...button, background: "#b42318" }} onClick={() => disableProvider(provider)} disabled={!provider.isActive}>Disable</button></td></tr>)}</tbody></table>{!providers.length && <p style={{ padding: 18 }}>No API providers registered yet.</p>}</div>
           </>}
 
-          {!loading && ["Orders", "Wallets", "Support", "Announcements", "Reports", "Settings"].includes(tab) && (
-            <div style={{ ...card, marginTop: 18, maxWidth: 820 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <ShieldCheck size={22} color="#2563eb" />
-                <div>
-                  <h3 style={{ margin: 0 }}>{tab} workspace</h3>
-                  <p style={{ color: "#64748b", fontSize: 13, margin: "6px 0 0" }}>The administration section is reserved in the portal.</p>
-                </div>
-              </div>
-              <div style={{ marginTop: 18, padding: 14, background: "#fff8e7", border: "1px solid #f5dfaa", borderRadius: 10, color: "#855b12", fontSize: 13, lineHeight: 1.6 }}>
-                This section's backend operations and database workflows still need to be implemented and tested. No wallet, order, support, announcement, report or settings changes can be made from this screen yet.
-              </div>
-              <p style={{ color: "#64748b", fontSize: 12, marginBottom: 0 }}>Existing customer purchases, wallet funding, GeoNatech integration and staff controls remain separate from this placeholder.</p>
+          {!loading && tab === "Orders" && <div style={tableWrap}>
+            <table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse" }}><thead><tr>{["Reference","Customer","Service","Description","Amount","Status","Date"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead>
+              <tbody>{orders.map(o => <tr key={o._id}><td style={cell}>{o.reference}</td><td style={cell}>{o.user?.fullName || "Unknown"}</td><td style={cell}>{o.type}</td><td style={cell}>{o.description || "-"}</td><td style={cell}>{money(o.amountKobo)}</td><td style={cell}>{o.status}</td><td style={cell}>{o.createdAt ? new Date(o.createdAt).toLocaleString() : "-"}</td></tr>)}</tbody>
+            </table>{!orders.length && <p style={{ padding: 18 }}>No service orders found.</p>}
+          </div>}
+
+          {!loading && tab === "Wallets" && <>
+            <div style={{ ...card, marginTop: 18 }}>
+              <h3 style={{ marginTop: 0 }}>Customer wallet balances</h3>
+              {isSuperAdmin ? <form onSubmit={adjustWallet} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 10 }}>
+                <select required value={walletTarget} onChange={e => setWalletTarget(e.target.value)} style={inputStyle}><option value="">Choose customer</option>{wallets.map(w => <option key={w._id} value={w._id}>{w.fullName} · {w.phone}</option>)}</select>
+                <select value={walletDirection} onChange={e => setWalletDirection(e.target.value)} style={inputStyle}><option value="credit">Credit wallet</option><option value="debit">Debit wallet</option></select>
+                <input required type="number" min="1" max="1000000" step="1" value={walletAmount} onChange={e => setWalletAmount(e.target.value)} placeholder="Amount in ₦" style={inputStyle}/>
+                <input required minLength={5} maxLength={300} value={walletReason} onChange={e => setWalletReason(e.target.value)} placeholder="Reason for adjustment" style={inputStyle}/>
+                <button disabled={saving || !walletTarget} style={button}>{saving ? "Saving..." : "Apply wallet adjustment"}</button>
+              </form> : <p style={{ color: "#64748b", fontSize: 13 }}>Only the Super Admin can make wallet adjustments. Your role can view balances if permission is enabled.</p>}
             </div>
-          )}
+            <div style={tableWrap}><table style={{ width: "100%", minWidth: 620, borderCollapse: "collapse" }}><thead><tr>{["Customer","Email","Phone","Wallet balance","Status"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{wallets.map(w => <tr key={w._id}><td style={cell}>{w.fullName}</td><td style={cell}>{w.email}</td><td style={cell}>{w.phone}</td><td style={cell}>{money(w.walletBalance * 100)}</td><td style={cell}>{w.isActive ? "Active" : "Suspended"}</td></tr>)}</tbody></table></div>
+            <h3 style={{ marginTop: 22 }}>Wallet adjustment audit history</h3>
+            <div style={tableWrap}><table style={{ width: "100%", minWidth: 700, borderCollapse: "collapse" }}><thead><tr>{["Customer","Action","Amount","Before","After","Reason","Admin","Date"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{walletAdjustments.map(a => <tr key={a._id}><td style={cell}>{a.user?.fullName || "Customer"}</td><td style={cell}>{a.direction}</td><td style={cell}>{a.amount.toLocaleString("en-NG",{style:"currency",currency:"NGN"})}</td><td style={cell}>{a.balanceBefore.toLocaleString("en-NG",{style:"currency",currency:"NGN"})}</td><td style={cell}>{a.balanceAfter.toLocaleString("en-NG",{style:"currency",currency:"NGN"})}</td><td style={cell}>{a.reason}</td><td style={cell}>{a.admin?.fullName || "-"}</td><td style={cell}>{new Date(a.createdAt).toLocaleString()}</td></tr>)}</tbody></table>{!walletAdjustments.length && <p style={{ padding: 18 }}>No manual wallet adjustments recorded.</p>}</div>
+          </>}
+
+          {!loading && tab === "Support" && <div style={tableWrap}><table style={{ width: "100%", minWidth: 820, borderCollapse: "collapse" }}><thead><tr>{["Customer","Subject / Message","Status","Admin reply","Action"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead>
+            <tbody>{supportTickets.map(t => <tr key={t._id}><td style={cell}>{t.user?.fullName || "Customer"}<br/><small>{t.user?.email}</small></td><td style={cell}><strong>{t.subject}</strong><br/>{t.message}</td>
+              <td style={cell}><select value={supportDrafts[t._id]?.status ?? t.status} onChange={e => setSupportDrafts(v => ({...v,[t._id]:{...v[t._id],status:e.target.value}}))} style={inputStyle}>{["open","in_progress","resolved","closed"].map(s => <option key={s} value={s}>{s.replace("_"," ")}</option>)}</select></td>
+              <td style={cell}><textarea value={supportDrafts[t._id]?.reply ?? t.adminReply ?? ""} onChange={e => setSupportDrafts(v => ({...v,[t._id]:{...v[t._id],reply:e.target.value}}))} placeholder="Reply to customer" style={{...inputStyle,minWidth:170,minHeight:70}}/></td>
+              <td style={cell}><button style={button} onClick={() => updateSupport(t)}>Save</button></td></tr>)}</tbody></table>{!supportTickets.length && <p style={{ padding: 18 }}>No customer support tickets yet.</p>}</div>}
+
+          {!loading && tab === "Announcements" && <>
+            <div style={{ ...card, marginTop: 18 }}><h3 style={{ marginTop: 0 }}>Publish an announcement</h3>
+              <form onSubmit={createAnnouncement} style={{ display: "grid", gap: 10 }}>
+                <input required minLength={3} maxLength={140} value={announcementForm.title} onChange={e => setAnnouncementForm(v => ({...v,title:e.target.value}))} placeholder="Announcement title" style={inputStyle}/>
+                <textarea required minLength={3} maxLength={4000} value={announcementForm.message} onChange={e => setAnnouncementForm(v => ({...v,message:e.target.value}))} placeholder="Write announcement for customers" style={{...inputStyle,minHeight:110}}/>
+                <select value={announcementForm.audience} onChange={e => setAnnouncementForm(v => ({...v,audience:e.target.value}))} style={inputStyle}><option value="all">All visitors</option><option value="customers">Customers</option></select>
+                <button disabled={saving} style={button}>{saving ? "Publishing..." : "Publish announcement"}</button>
+              </form>
+            </div>
+            <div style={tableWrap}><table style={{ width: "100%", minWidth: 650, borderCollapse: "collapse" }}><thead><tr>{["Title","Message","Audience","Status","Date","Action"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{announcements.map(a => <tr key={a._id}><td style={cell}>{a.title}</td><td style={cell}>{a.message}</td><td style={cell}>{a.audience}</td><td style={cell}>{a.isActive ? "Published" : "Hidden"}</td><td style={cell}>{new Date(a.createdAt).toLocaleDateString()}</td><td style={cell}><button style={{...button,background:a.isActive?"#b42318":"#067647"}} onClick={() => toggleAnnouncement(a)}>{a.isActive ? "Hide" : "Publish"}</button></td></tr>)}</tbody></table>{!announcements.length && <p style={{ padding: 18 }}>No announcements created yet.</p>}</div>
+          </>}
+
+          {!loading && tab === "Reports" && reports && <>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginTop: 18 }}>
+              <div style={card}><small>Customer wallet balances</small><h2>{Number(reports.walletTotals.customerWalletBalance || 0).toLocaleString("en-NG",{style:"currency",currency:"NGN"})}</h2></div>
+              <div style={card}><small>Customers included</small><h2>{reports.walletTotals.customers || 0}</h2></div>
+              <div style={card}><small>Report generated</small><h3>{new Date(reports.generatedAt).toLocaleString()}</h3></div>
+            </div>
+            <h3>Transactions by status</h3><div style={tableWrap}><table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr>{["Status","Count","Amount"].map(x=><th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{reports.byStatus.map(x=><tr key={x._id}><td style={cell}>{x._id}</td><td style={cell}>{x.count}</td><td style={cell}>{money(x.amountKobo)}</td></tr>)}</tbody></table></div>
+            <h3>Transactions by service</h3><div style={tableWrap}><table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr>{["Service","Count","Amount"].map(x=><th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{reports.byType.map(x=><tr key={x._id}><td style={cell}>{x._id}</td><td style={cell}>{x.count}</td><td style={cell}>{money(x.amountKobo)}</td></tr>)}</tbody></table></div>
+            <h3>Daily activity (last 30 days)</h3><div style={tableWrap}><table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr>{["Date","Transactions","Amount"].map(x=><th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{reports.daily.map(x=><tr key={x._id}><td style={cell}>{x._id}</td><td style={cell}>{x.count}</td><td style={cell}>{money(x.amountKobo)}</td></tr>)}</tbody></table>{!reports.daily.length && <p style={{padding:18}}>No activity in the last 30 days.</p>}</div>
+          </>}
+
+          {!loading && tab === "Settings" && <div style={{...card,marginTop:18,maxWidth:700}}>
+            <h3 style={{marginTop:0}}>Platform settings</h3>
+            {isSuperAdmin ? <form onSubmit={saveSettings} style={{display:"grid",gap:16}}>
+              <label style={{display:"flex",gap:10,alignItems:"center"}}><input type="checkbox" checked={settings.maintenanceMode} onChange={e=>setSettings(v=>({...v,maintenanceMode:e.target.checked}))}/> Maintenance mode (setting is saved; customer-facing enforcement must be wired separately)</label>
+              <label style={{display:"flex",gap:10,alignItems:"center"}}><input type="checkbox" checked={settings.newRegistrations} onChange={e=>setSettings(v=>({...v,newRegistrations:e.target.checked}))}/> Allow new customer registrations</label>
+              <label>Support email<input type="email" value={settings.supportEmail || ""} onChange={e=>setSettings(v=>({...v,supportEmail:e.target.value}))} placeholder="support@example.com" style={{...inputStyle,marginTop:6}}/></label>
+              <button disabled={saving} style={button}>{saving ? "Saving..." : "Save settings"}</button>
+            </form> : <p>Only the Super Admin can view or change platform settings.</p>}
+          </div>}
           {!loading && tab === "Staff" && <>
             <div style={{ ...card, marginTop: 18 }}>
               <h3 style={{ marginTop: 0 }}>Staff accounts</h3>
