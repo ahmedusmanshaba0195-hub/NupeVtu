@@ -3,12 +3,18 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { AdminSetting } = require("../models/AdminRecord");
 
 const router = express.Router();
 
 // CUSTOMER REGISTRATION
 router.post("/register", async (req, res) => {
   try {
+    const registrationSetting = await AdminSetting.findOne({ key: "newRegistrations" }).lean();
+    if (registrationSetting && registrationSetting.value === false) {
+      return res.status(403).json({ success: false, message: "New customer registration is temporarily unavailable." });
+    }
+
     const { fullName, email, phone, password } = req.body;
 
     if (
