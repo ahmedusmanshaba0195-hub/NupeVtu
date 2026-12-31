@@ -12,6 +12,7 @@ router.get("/balance", protect, async (req, res) => {
       success: true,
       walletBalance: req.user.walletBalance
     });
+
   } catch (error) {
     console.error("Wallet balance error:", error.message);
 
@@ -30,13 +31,17 @@ router.get("/transactions", protect, async (req, res) => {
     })
       .sort({ createdAt: -1 })
       .limit(50)
-      .select("-metadata");
+      .select(
+        "reference type amountKobo status description providerReference createdAt updatedAt"
+      )
+      .lean();
 
     return res.json({
       success: true,
       count: transactions.length,
       transactions
     });
+
   } catch (error) {
     console.error("Transaction history error:", error.message);
 
