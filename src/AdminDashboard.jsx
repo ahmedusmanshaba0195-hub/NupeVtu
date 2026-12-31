@@ -98,19 +98,19 @@ export default function AdminDashboard({ token, user, onLogout }) {
     if (!planFile) { setError("Choose the NupeVtu data-plan CSV file first."); return; }
     setPlanImporting(true); setError(""); setNotice("");
     try {
-      const raw = await planFile.text();
-      const lines = raw.trim().split(/\\r?\\n/);
+      const raw = (await planFile.text()).replace(/^\\uFEFF/, "").replace(/\\r/g, "").trim();
+      const lines = raw.split("\\n").filter(Boolean);
       const headers = lines.shift().split(",").map(x => x.trim());
       const index = key => headers.indexOf(key);
       const required = ["providerPlanId","network","providerNetworkId","planType","dataSize","validity","supplierCost","sellingPrice"];
       if (required.some(key => index(key) < 0)) throw new Error("This is not the NupeVtu GeoNatech plan CSV.");
-      const plans = lines.filter(Boolean).map(line => {
+      const plans = lines.map(line => {
         const cells = line.split(",");
-        return Object.fromEntries(required.map(key => [key, key === "providerNetworkId" || key === "supplierCost" || key === "sellingPrice" ? Number(cells[index(key)]) : cells[index(key)]]));
+        return Object.fromEntries(required.map(key => [key, key === "providerNetworkId" || key === "supplierCost" || key === "sellingPrice" ? Number(cells[index(key)]) : String(cells[index(key)] || "").trim()]));
       });
-      if (plans.length !== 210) throw new Error(`Expected 210 priced plans, but found ${plans.length}. No changes were made.`);
+      if (!plans.length || plans.length > 500) throw new Error("The CSV must contain between 1 and 500 plans.");
       const data = await request("/api/admin/data-plans/import", { method: "POST", body: JSON.stringify({ plans }) });
-      setNotice(`Imported ${data.received} plans. Live catalogue now contains ${data.activeCatalogueCount} active plans.`);
+      setNotice(`Catalogue synced: ${data.received} plans active, ${data.deactivated || 0} old plans deactivated. Customers will no longer see plans removed from this file.`);
       setPlanFile(null);
     } catch (e) { setError(e.message); }
     finally { setPlanImporting(false); }
@@ -237,12 +237,12 @@ export default function AdminDashboard({ token, user, onLogout }) {
             <div style={{ ...card, marginTop: 18, maxWidth: 760 }}>
               <h3 style={{ marginTop: 0 }}>Import SwiftData-based GeoNatech plans</h3>
               <p style={{ color: "#64748b", fontSize: 13, lineHeight: 1.6 }}>
-                Upload the supplied NupeVtu GeoNatech CSV containing all 210 priced plans. Existing provider plan IDs will be updated; new IDs will be added. The import validates network IDs and the agreed 15% markup before saving.
+                Upload the latest NupeVtu GeoNatech CSV. Plans in the file are added or updated; plans omitted from it are deactivated. Network IDs and the agreed 15% markup are validated before saving.
               </p>
               <input type="file" accept=".csv,text/csv" onChange={e => setPlanFile(e.target.files?.[0] || null)} style={{ display: "block", margin: "16px 0" }} />
               {planFile && <p style={{ fontSize: 13 }}>Selected: {planFile.name}</p>}
               <button style={button} disabled={!planFile || planImporting} onClick={importDataPlans}>
-                {planImporting ? "Importing 210 plans..." : "Import / Update Data Plans"}
+                {planImporting ? "Importing plan catalogue..." : "Import / Update Data Plans"}
               </button>
               <p style={{ color: "#64748b", fontSize: 12, marginTop: 14 }}>This changes NupeVtu MongoDB only. It does not modify SwiftData NG.</p>
             </div>
