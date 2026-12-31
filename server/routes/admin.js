@@ -220,4 +220,77 @@ router.patch("/staff/:id/status", superAdminOnly, async (req, res) => {
   }
 });
 
+
+const ApiProvider = require("../models/ApiProvider");
+const { requirePermission } = require("../middleware/auth");
+
+// API PROVIDER MANAGEMENT
+const PROVIDER_SERVICES = ["airtime", "data", "cable_tv", "electricity", "exam_pins"];
+
+router.get("/providers", requirePermission("providers.manage"), async (req, res) => {
+  try {
+    const providers = await ApiProvider.find().select("-__v").sort({ priority: 1, name: 1 }).lean();
+    return res.json({ success: true, providers });
+  } catch (error) {
+    console.error("List API providers error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to load API providers." });
+  }
+});
+
+router.post("/providers", requirePermission("providers.manage"), async (req, res) => {
+  try {
+    const { name, code, baseUrl, services = [], priority = 10, notes = "" } = req.body;
+    if (!name || !code || !baseUrl) {
+      return res.status(400).json({ success: false, message: "Provider name, code and API base URL are required." });
+    }
+    let parsedUrl;
+    try { parsedUrl = new URL(String(baseUrl).trim()); } catch (_) {
+      return res.status(400).json({ success: false, message: "Enter a valid API base URL." });
+    }
+    if (parsedUrl.protocol !== "https:") {
+      return res.status(400).json({ success: false, message: "API base URL must use HTTPS." });
+    }
+    const normalizedCode = String(code).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+    if (!normalizedCode) return res.status(400).json({ success: false, message: "Provider code is invalid." });
+    if (!Array.isArray(services) || services.some(item => !PROVIDER_SERVICES.includes(item))) {
+      return res.status(400).json({ success: false, message: "One or more provider services are invalid." });
+    }
+    const provider = await ApiProvider.create({
+      name: String(name).trim(),
+      code: normalizedCode,
+      baseUrl: parsedUrl.toString().replace(/\/$/, ""),
+      services,
+      priority: Math.max(1, Math.min(999, Number(priority) || 10)),
+      notes: String(notes || "").trim(),
+      isActive: false,
+      credentialsConfigured: false
+    });
+    return res.status(201).json({ success: true, message: "API provider saved. Add and verify its credentials before enabling live purchases.", provider });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ success: false, message: "That provider code already exists." });
+    console.error("Create API provider error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to save API provider." });
+  }
+});
+
+router.patch("/providers/:id/status", requirePermission("providers.manage"), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid provider ID." });
+    }
+    if (typeof req.body.isActive !== "boolean") {
+      return res.status(400).json({ success: false, message: "isActive must be true or false." });
+    }
+    if (req.body.isActive) {
+      return res.status(400).json({ success: false, message: "Provider cannot be enabled until its API credentials and connection have been configured and verified." });
+    }
+    const provider = await ApiProvider.findByIdAndUpdate(req.params.id, { $set: { isActive: false } }, { new: true }).select("-__v");
+    if (!provider) return res.status(404).json({ success: false, message: "API provider not found." });
+    return res.json({ success: true, message: "API provider disabled.", provider });
+  } catch (error) {
+    console.error("Update API provider error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to update API provider." });
+  }
+});
+
 module.exports = router;
