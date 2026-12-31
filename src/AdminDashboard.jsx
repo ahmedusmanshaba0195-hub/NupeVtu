@@ -27,6 +27,8 @@ export default function AdminDashboard({ token, user, onLogout }) {
   const [staff, setStaff] = useState([]);
   const [providers, setProviders] = useState([]);
   const [geoStatus, setGeoStatus] = useState(null);
+  const [planFile, setPlanFile] = useState(null);
+  const [planImporting, setPlanImporting] = useState(false);
   const [providerForm, setProviderForm] = useState({ name: "", code: "", baseUrl: "", services: ["airtime", "data"], priority: 10, notes: "" });
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -91,6 +93,29 @@ export default function AdminDashboard({ token, user, onLogout }) {
       setNotice(data.message || "Provider disabled."); await loadProviders();
     } catch (e) { setError(e.message); }
   }
+
+  async function importDataPlans() {
+    if (!planFile) { setError("Choose the NupeVtu data-plan CSV file first."); return; }
+    setPlanImporting(true); setError(""); setNotice("");
+    try {
+      const raw = await planFile.text();
+      const lines = raw.trim().split(/\\r?\\n/);
+      const headers = lines.shift().split(",").map(x => x.trim());
+      const index = key => headers.indexOf(key);
+      const required = ["providerPlanId","network","providerNetworkId","planType","dataSize","validity","supplierCost","sellingPrice"];
+      if (required.some(key => index(key) < 0)) throw new Error("This is not the NupeVtu GeoNatech plan CSV.");
+      const plans = lines.filter(Boolean).map(line => {
+        const cells = line.split(",");
+        return Object.fromEntries(required.map(key => [key, key === "providerNetworkId" || key === "supplierCost" || key === "sellingPrice" ? Number(cells[index(key)]) : cells[index(key)]]));
+      });
+      if (plans.length !== 210) throw new Error(`Expected 210 priced plans, but found ${plans.length}. No changes were made.`);
+      const data = await request("/api/admin/data-plans/import", { method: "POST", body: JSON.stringify({ plans }) });
+      setNotice(`Imported ${data.received} plans. Live catalogue now contains ${data.activeCatalogueCount} active plans.`);
+      setPlanFile(null);
+    } catch (e) { setError(e.message); }
+    finally { setPlanImporting(false); }
+  }
+
   async function loadStaff() {
     setLoading(true); setError("");
     try { const data = await request("/api/admin/staff"); setStaff(data.staff || []); }
@@ -140,7 +165,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
 
   const nav = [
     ["Dashboard", LayoutDashboard], ["Customers", Users],
-    ["Transactions", Receipt], ["Staff", UserCog], ["API Providers", PlugZap]
+    ["Transactions", Receipt], ["Staff", UserCog], ["Data Plans", Activity], ["API Providers", PlugZap]
   ];
   const button = { border: 0, borderRadius: 8, padding: "10px 14px", background: "#2563eb", color: "#fff", fontWeight: 700, cursor: "pointer" };
   const card = { background: "#fff", border: "1px solid #e7edf5", borderRadius: 13, padding: 18 };
@@ -207,6 +232,21 @@ export default function AdminDashboard({ token, user, onLogout }) {
           </>}
 
           {!loading && tab === "Transactions" && <div style={tableWrap}><table style={{ width: "100%", minWidth: 650, borderCollapse: "collapse" }}><thead><tr>{["Reference", "Customer", "Type", "Amount", "Status", "Date"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{transactions.map(t => <tr key={t._id || t.reference}><td style={cell}>{t.reference}</td><td style={cell}>{t.user?.fullName || "Unknown"}</td><td style={cell}>{t.type}</td><td style={cell}>{money(t.amountKobo)}</td><td style={cell}>{t.status}</td><td style={cell}>{t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "-"}</td></tr>)}</tbody></table>{!transactions.length && <p style={{ padding: 18 }}>No transactions found.</p>}</div>}
+
+          {!loading && tab === "Data Plans" && (
+            <div style={{ ...card, marginTop: 18, maxWidth: 760 }}>
+              <h3 style={{ marginTop: 0 }}>Import SwiftData-based GeoNatech plans</h3>
+              <p style={{ color: "#64748b", fontSize: 13, lineHeight: 1.6 }}>
+                Upload the supplied NupeVtu GeoNatech CSV containing all 210 priced plans. Existing provider plan IDs will be updated; new IDs will be added. The import validates network IDs and the agreed 15% markup before saving.
+              </p>
+              <input type="file" accept=".csv,text/csv" onChange={e => setPlanFile(e.target.files?.[0] || null)} style={{ display: "block", margin: "16px 0" }} />
+              {planFile && <p style={{ fontSize: 13 }}>Selected: {planFile.name}</p>}
+              <button style={button} disabled={!planFile || planImporting} onClick={importDataPlans}>
+                {planImporting ? "Importing 210 plans..." : "Import / Update Data Plans"}
+              </button>
+              <p style={{ color: "#64748b", fontSize: 12, marginTop: 14 }}>This changes NupeVtu MongoDB only. It does not modify SwiftData NG.</p>
+            </div>
+          )}
 
           {!loading && tab === "API Providers" && <>
             <div style={{ ...card, marginTop: 18, borderLeft: "4px solid #2563eb" }}>
