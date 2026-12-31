@@ -99,7 +99,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
     if (!planFile) { setError("Choose the NupeVtu data-plan CSV file first."); return; }
     setPlanImporting(true); setError(""); setNotice("");
     try {
-      const raw = (await planFile.text()).replace(/^\\uFEFF/, "").trim();
+      const raw = (await planFile.text()).replace(/^\uFEFF/, "").trim();
       // Parse quoted CSV fields correctly; plan descriptions can contain commas.
       function parseCsvLine(line) {
         const cells = [];
@@ -123,7 +123,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
         if (quoted) throw new Error("The CSV contains an unfinished quoted field.");
         return cells;
       }
-      const lines = raw.split(/\\r?\\n/).filter(line => line.trim());
+      const lines = raw.split(/\r?\n/).filter(line => line.trim());
       const headers = parseCsvLine(lines.shift()).map(x => x.trim());
       const index = key => headers.indexOf(key);
       const required = ["providerPlanId","network","providerNetworkId","planType","dataSize","validity","supplierCost","sellingPrice"];
