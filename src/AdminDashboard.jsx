@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   LayoutDashboard, Users, Receipt, RefreshCw, LogOut, Search,
-  ShieldCheck, Activity, Clock, CheckCircle, UserPlus, UserCog, PlugZap
+  ShieldCheck, Activity, Clock, CheckCircle, UserPlus, UserCog, PlugZap,
+  Wallet, ShoppingBag, Headset, Megaphone, BarChart3, Settings, Bell
 } from "lucide-react";
 
 const API_URL = "https://nupevtu.onrender.com";
@@ -165,7 +166,9 @@ export default function AdminDashboard({ token, user, onLogout }) {
 
   const nav = [
     ["Dashboard", LayoutDashboard], ["Customers", Users],
-    ["Transactions", Receipt], ["Staff", UserCog], ["Data Plans", Activity], ["API Providers", PlugZap]
+    ["Transactions", Receipt], ["Orders", ShoppingBag], ["Wallets", Wallet],
+    ["Data Plans", Activity], ["API Providers", PlugZap], ["Support", Headset],
+    ["Announcements", Megaphone], ["Reports", BarChart3], ["Staff", UserCog], ["Settings", Settings]
   ];
   const button = { border: 0, borderRadius: 8, padding: "10px 14px", background: "#2563eb", color: "#fff", fontWeight: 700, cursor: "pointer" };
   const card = { background: "#fff", border: "1px solid #e7edf5", borderRadius: 13, padding: 18 };
@@ -271,6 +274,22 @@ export default function AdminDashboard({ token, user, onLogout }) {
             </div>
             <div style={tableWrap}><table style={{ width: "100%", minWidth: 700, borderCollapse: "collapse" }}><thead><tr>{["Provider","Code","API URL","Services","Priority","Connection","Status","Action"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{providers.map(provider => <tr key={provider._id}><td style={cell}>{provider.name}</td><td style={cell}>{provider.code}</td><td style={{ ...cell, maxWidth: 220, overflowWrap: "anywhere" }}>{provider.baseUrl}</td><td style={cell}>{(provider.services || []).join(", ") || "None"}</td><td style={cell}>{provider.priority}</td><td style={cell}>{provider.credentialsConfigured ? "Credentials configured" : "Not configured"}</td><td style={cell}>{provider.isActive ? "Active" : "Disabled"}</td><td style={cell}><button style={{ ...button, background: "#b42318" }} onClick={() => disableProvider(provider)} disabled={!provider.isActive}>Disable</button></td></tr>)}</tbody></table>{!providers.length && <p style={{ padding: 18 }}>No API providers registered yet.</p>}</div>
           </>}
+
+          {!loading && ["Orders", "Wallets", "Support", "Announcements", "Reports", "Settings"].includes(tab) && (
+            <div style={{ ...card, marginTop: 18, maxWidth: 820 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <ShieldCheck size={22} color="#2563eb" />
+                <div>
+                  <h3 style={{ margin: 0 }}>{tab} workspace</h3>
+                  <p style={{ color: "#64748b", fontSize: 13, margin: "6px 0 0" }}>The administration section is reserved in the portal.</p>
+                </div>
+              </div>
+              <div style={{ marginTop: 18, padding: 14, background: "#fff8e7", border: "1px solid #f5dfaa", borderRadius: 10, color: "#855b12", fontSize: 13, lineHeight: 1.6 }}>
+                This section's backend operations and database workflows still need to be implemented and tested. No wallet, order, support, announcement, report or settings changes can be made from this screen yet.
+              </div>
+              <p style={{ color: "#64748b", fontSize: 12, marginBottom: 0 }}>Existing customer purchases, wallet funding, GeoNatech integration and staff controls remain separate from this placeholder.</p>
+            </div>
+          )}
           {!loading && tab === "Staff" && <>
             <div style={{ ...card, marginTop: 18 }}>
               <h3 style={{ marginTop: 0 }}>Staff accounts</h3>
