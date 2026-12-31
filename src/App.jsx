@@ -40,6 +40,8 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [balance, setBalance] = useState(0);
   const [transactions, setTransactions] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  const [announcementsLoading, setAnnouncementsLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("Overview");
   const [dataNetwork, setDataNetwork] = useState("MTN");
@@ -92,6 +94,21 @@ export default function App() {
     );
     setTransactions(transactionData.transactions || transactionData.data || []);
   }
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/announcements")
+      .then((result) => {
+        if (active) setAnnouncements(Array.isArray(result.announcements) ? result.announcements : []);
+      })
+      .catch((err) => {
+        console.error("Unable to load NupeVtu announcements:", err.message);
+      })
+      .finally(() => {
+        if (active) setAnnouncementsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (activeTab !== "Buy Data" || !token) return;
@@ -439,8 +456,33 @@ export default function App() {
           </div>
         </section>
 
+        {announcements.length > 0 && (
+          <section className="section-block" aria-label="Announcements">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">IMPORTANT UPDATES</p>
+                <h2>Notifications & Announcements</h2>
+              </div>
+            </div>
+            <div style={{ display: "grid", gap: 12 }}>
+              {announcements.map((item) => (
+                <article key={item._id} style={{
+                  background: "#eff6ff", border: "1px solid #bfdbfe",
+                  borderLeft: "4px solid #2563eb", borderRadius: 12,
+                  padding: 16, color: "#14243a"
+                }}>
+                  <strong style={{ display: "block", marginBottom: 6 }}>{item.title}</strong>
+                  <p style={{ margin: "0 0 8px", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{item.message}</p>
+                  <small style={{ color: "#64748b" }}>
+                    {item.createdAt ? new Date(item.createdAt).toLocaleString("en-NG") : ""}
+                  </small>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
         {error && <p style={errorStyle}>{error}</p>}
-        {notice && <p style={successStyle}>{notice}</p>}
+        {notice && <p style={successStyle}>{notice}</p>
 
         <section className="balance-card">
           <div className="balance-card-top">
