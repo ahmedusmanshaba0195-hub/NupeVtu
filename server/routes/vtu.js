@@ -139,7 +139,7 @@ router.post("/data/purchase", protect, async (req, res) => {
     }
 
     await Transaction.updateOne({ _id: transaction._id }, {
-      $set: { "metadata.providerOutcome": "unknown", "metadata.providerHttpStatus": providerResult.status }
+      $set: { "metadata.providerOutcome": "unknown", "metadata.providerHttpStatus": providerResult.status, "metadata.providerRawResponse": providerResult.raw || "" }
     });
     return res.status(202).json({ success: false, pending: true, message: "The provider response is not conclusive. Your order is pending verification; please do not retry.", reference });
   } catch (error) {
@@ -228,20 +228,27 @@ router.post("/airtime/purchase", protect, async (req, res) => {
       return res.status(202).json({ success: false, pending: true, message: "Your airtime order is being checked. Do not submit again; check Transactions.", reference });
     }
 
-    if (providerResult.httpOk) {
+    const body = providerResult.data || {};
+    const providerStatus = String(body.status || body.data?.status || "").toLowerCase();
+    const providerSucceeded = providerResult.httpOk && (
+      body.success === true ||
+      ["success", "successful", "completed"].includes(providerStatus)
+    );
+    if (providerSucceeded) {
+      const providerReference = body.reference || body.data?.reference || body.transaction_id || "";
       const updated = await Transaction.findByIdAndUpdate(transaction._id, {
-        $set: { status: "successful", "metadata.providerOutcome": "success", "metadata.providerHttpStatus": providerResult.status }
+        $set: { status: "successful", providerReference: String(providerReference), "metadata.providerOutcome": "success", "metadata.providerHttpStatus": providerResult.status }
       }, { new: true });
       return res.json({ success: true, message: "Airtime purchase successful.", transaction: updated });
     }
 
-    const definiteClientRejection = providerResult.status >= 400 && providerResult.status < 500 &&
-      ![408, 409, 425, 429].includes(providerResult.status);
+    const definiteClientRejection = body.success === false ||
+      ["failed", "failure", "rejected", "error"].includes(providerStatus);
     if (definiteClientRejection) {
       await User.updateOne({ _id: req.user._id }, { $inc: { walletBalance: sellingPrice } });
       debited = false;
       const updated = await Transaction.findByIdAndUpdate(transaction._id, {
-        $set: { status: "failed", "metadata.providerOutcome": "failed", "metadata.providerHttpStatus": providerResult.status }
+        $set: { status: "failed", "metadata.providerOutcome": "failed", "metadata.providerHttpStatus": providerResult.status, "metadata.providerMessage": String(body.message || body.detail || "Provider rejected the airtime request.") }
       }, { new: true });
       return res.status(502).json({ success: false, message: "GeoNatech rejected the airtime request. Your wallet has been refunded.", transaction: updated });
     }
