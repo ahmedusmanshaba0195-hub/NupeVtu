@@ -42,6 +42,12 @@ export default function App() {
   const [transactions, setTransactions] = useState([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("Overview");
+  const [dataNetwork, setDataNetwork] = useState("MTN");
+  const [dataPlans, setDataPlans] = useState([]);
+  const [selectedPlan, setSelectedPlan] = useState("");
+  const [dataPhone, setDataPhone] = useState("");
+  const [plansLoading, setPlansLoading] = useState(false);
+  const [purchaseLoading, setPurchaseLoading] = useState(false);
 
   const [authMode, setAuthMode] = useState("login");
   const [fullName, setFullName] = useState("");
@@ -56,6 +62,7 @@ export default function App() {
 
   const navItems = [
     { name: "Overview", icon: Wallet },
+    { name: "Buy Data", icon: Wifi },
     { name: "Transactions", icon: History },
     { name: "Support", icon: Headphones }
   ];
@@ -150,7 +157,7 @@ export default function App() {
     }
   }
 
-  function logout() {
+  async function submitDataPurchase(event) {\n    event.preventDefault();\n    if (!selectedPlan || !dataPhone.trim()) return setError("Choose a plan and enter the recipient phone number.");\n    setPurchaseLoading(true); setError(""); setNotice("");\n    try {\n      const result = await apiRequest("/api/vtu/data/purchase", { method: "POST", body: JSON.stringify({ network: dataNetwork, phone: dataPhone, planId: selectedPlan, idempotencyKey: crypto.randomUUID() }) }, token);\n      setNotice(result.message || (result.pending ? "Order pending verification." : "Data purchase submitted."));\n      await loadAccount(token);\n    } catch (err) {\n      setError(err.message);\n      await loadAccount(token).catch(() => {});\n    } finally { setPurchaseLoading(false); }\n  }\n\n  function logout() {
     localStorage.removeItem("nupevtu_token");
     setToken("");
     setUser(null);
@@ -396,7 +403,7 @@ export default function App() {
                 <button
                   className="service-card"
                   key={service.name}
-                  onClick={() => setNotice(`${service.name} will be connected next.`)}
+                  onClick={() => service.name === "Buy Data" ? setActiveTab("Buy Data") : setNotice(`${service.name} will be connected next.`)}
                 >
                   <span className={`service-icon ${service.color}`}>
                     <service.icon size={23} />
@@ -412,7 +419,7 @@ export default function App() {
           </section>
         )}
 
-        <section className="section-block activity-section">
+        {activeTab === "Buy Data" && (\n          <section className="section-block data-purchase-panel">\n            <div className="section-heading"><div><p className="eyebrow">GEODNATECH DATA</p><h2>Buy Data Bundle</h2></div></div>\n            <form className="data-purchase-form" onSubmit={submitDataPurchase}>\n              <label>Network<select value={dataNetwork} onChange={(e) => setDataNetwork(e.target.value)}><option>MTN</option><option>GLO</option><option>9MOBILE</option><option>AIRTEL</option></select></label>\n              <label>Recipient phone number<input type="tel" inputMode="numeric" placeholder="08012345678" value={dataPhone} onChange={(e) => setDataPhone(e.target.value)} required /></label>\n              <label>Choose data plan<select value={selectedPlan} onChange={(e) => setSelectedPlan(e.target.value)} disabled={plansLoading || !dataPlans.length}><option value="">{plansLoading ? "Loading plans..." : dataPlans.length ? "Select a plan" : "No plans available"}</option>{dataPlans.map((plan) => <option key={plan.providerPlanId} value={plan.providerPlanId}>{plan.planType} • {plan.dataSize} • {plan.validity} — {formatMoney(plan.sellingPrice)}</option>)}</select></label>\n              {selectedPlan && dataPlans.find((plan) => plan.providerPlanId === selectedPlan) && <div className="data-plan-summary"><strong>{dataPlans.find((plan) => plan.providerPlanId === selectedPlan).dataSize}</strong><span>{dataPlans.find((plan) => plan.providerPlanId === selectedPlan).planType}</span><b>{formatMoney(dataPlans.find((plan) => plan.providerPlanId === selectedPlan).sellingPrice)}</b></div>}\n              <button className="primary-button data-buy-button" type="submit" disabled={purchaseLoading || plansLoading || !dataPlans.length}>{purchaseLoading ? "Submitting order..." : "Buy Data Now"}</button>\n              <p className="data-safety-note">Only tap once. If an order is pending, check Transactions before trying again.</p>\n            </form>\n          </section>\n        )}\n\n        <section className="section-block activity-section">
           <div className="section-heading">
             <div>
               <p className="eyebrow">YOUR ACCOUNT</p>
