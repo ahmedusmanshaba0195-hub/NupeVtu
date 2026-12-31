@@ -511,7 +511,52 @@ export default function App() {
           </section>
         )}
 
-        {activeTab === "Buy Data" && (\n          <section className="section-block data-purchase-panel">\n            <div className="section-heading"><div><p className="eyebrow">GEODNATECH DATA</p><h2>Buy Data Bundle</h2></div></div>\n            <form className="data-purchase-form" onSubmit={submitDataPurchase}>\n              <label>Network<select value={dataNetwork} onChange={(e) => setDataNetwork(e.target.value)}><option>MTN</option><option>GLO</option><option>9MOBILE</option><option>AIRTEL</option></select></label>\n              <label>Recipient phone number<input type="tel" inputMode="numeric" placeholder="08012345678" value={dataPhone} onChange={(e) => setDataPhone(e.target.value)} required /></label>\n              <label>Choose data plan<select value={selectedPlan} onChange={(e) => setSelectedPlan(e.target.value)} disabled={plansLoading || !dataPlans.length}><option value="">{plansLoading ? "Loading plans..." : dataPlans.length ? "Select a plan" : "No plans available"}</option>{dataPlans.map((plan) => <option key={plan.providerPlanId} value={plan.providerPlanId}>{plan.planType} • {plan.dataSize} • {plan.validity} — {formatMoney(plan.sellingPrice)}</option>)}</select></label>\n              {selectedPlan && dataPlans.find((plan) => plan.providerPlanId === selectedPlan) && <div className="data-plan-summary"><strong>{dataPlans.find((plan) => plan.providerPlanId === selectedPlan).dataSize}</strong><span>{dataPlans.find((plan) => plan.providerPlanId === selectedPlan).planType}</span><b>{formatMoney(dataPlans.find((plan) => plan.providerPlanId === selectedPlan).sellingPrice)}</b></div>}\n              <button className="primary-button data-buy-button" type="submit" disabled={purchaseLoading || plansLoading || !dataPlans.length}>{purchaseLoading ? "Submitting order..." : "Buy Data Now"}</button>\n              <p className="data-safety-note">Only tap once. If an order is pending, check Transactions before trying again.</p>\n            </form>\n          </section>\n        )}\n\n        <section className="section-block activity-section">
+        {activeTab === "Buy Data" && (
+          <section className="section-block data-purchase-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">GEODNATECH DATA CATALOGUE</p>
+                <h2>Buy Data Bundle</h2>
+                <p className="section-hint">{dataPlans.length} available plans for {dataNetwork}</p>
+              </div>
+            </div>
+            <form className="data-purchase-form" onSubmit={submitDataPurchase}>
+              <label>Network
+                <select value={dataNetwork} onChange={(e) => setDataNetwork(e.target.value)}>
+                  <option>MTN</option><option>GLO</option><option>9MOBILE</option><option>AIRTEL</option>
+                </select>
+              </label>
+              <label>Recipient phone number
+                <input type="tel" inputMode="numeric" placeholder="08012345678" value={dataPhone} onChange={(e) => setDataPhone(e.target.value)} required />
+              </label>
+              <label>Choose data plan
+                <select value={selectedPlan} onChange={(e) => setSelectedPlan(e.target.value)} disabled={plansLoading || !dataPlans.length}>
+                  <option value="">{plansLoading ? "Loading all plans..." : dataPlans.length ? "Select a data plan" : "No plans loaded — catalogue import required"}</option>
+                  {dataPlans.map((plan) => (
+                    <option key={plan.providerPlanId} value={plan.providerPlanId}>
+                      {plan.planType} | {plan.dataSize} | {plan.validity} | {formatMoney(plan.sellingPrice)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {plansLoading && <p className="data-safety-note">Loading available plans…</p>}
+              {!plansLoading && dataPlans.length === 0 && <p className="data-safety-note">The data catalogue has not yet been imported into the live database.</p>}
+              {selectedPlan && dataPlans.find((plan) => plan.providerPlanId === selectedPlan) && (
+                <div className="data-plan-summary">
+                  <strong>{dataPlans.find((plan) => plan.providerPlanId === selectedPlan).dataSize}</strong>
+                  <span>{dataPlans.find((plan) => plan.providerPlanId === selectedPlan).planType} · {dataPlans.find((plan) => plan.providerPlanId === selectedPlan).validity}</span>
+                  <b>{formatMoney(dataPlans.find((plan) => plan.providerPlanId === selectedPlan).sellingPrice)}</b>
+                </div>
+              )}
+              <button className="primary-button data-buy-button" type="submit" disabled={purchaseLoading || plansLoading || !dataPlans.length || !selectedPlan}>
+                {purchaseLoading ? "Submitting order..." : "Buy Data Now"}
+              </button>
+              <p className="data-safety-note">If an order is pending, check Transactions before submitting again.</p>
+            </form>
+          </section>
+        )}
+
+        <section className="section-block activity-section">
           <div className="section-heading">
             <div>
               <p className="eyebrow">YOUR ACCOUNT</p>
