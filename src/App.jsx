@@ -46,6 +46,7 @@ export default function App() {
   const [dataPlans, setDataPlans] = useState([]);
   const [selectedPlan, setSelectedPlan] = useState("");
   const [dataPhone, setDataPhone] = useState("");
+  const [airtimeAmount, setAirtimeAmount] = useState("100");
   const [plansLoading, setPlansLoading] = useState(false);
   const [purchaseLoading, setPurchaseLoading] = useState(false);
 
@@ -63,6 +64,7 @@ export default function App() {
   const navItems = [
     { name: "Overview", icon: Wallet },
     { name: "Buy Data", icon: Wifi },
+    { name: "Buy Airtime", icon: Smartphone },
     { name: "Transactions", icon: History },
     { name: "Support", icon: Headphones }
   ];
@@ -199,6 +201,31 @@ export default function App() {
         })
       }, token);
       setNotice(result.message || "Data purchase submitted.");
+      await loadAccount(token);
+    } catch (err) {
+      setError(err.message);
+      await loadAccount(token).catch(() => {});
+    } finally {
+      setPurchaseLoading(false);
+    }
+  }
+
+  async function submitAirtimePurchase(event) {
+    event.preventDefault();
+    setPurchaseLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await apiRequest("/api/vtu/airtime/purchase", {
+        method: "POST",
+        body: JSON.stringify({
+          network: dataNetwork,
+          phone: dataPhone,
+          amount: Number(airtimeAmount),
+          idempotencyKey: crypto.randomUUID()
+        })
+      }, token);
+      setNotice(result.message || "Airtime purchase submitted.");
       await loadAccount(token);
     } catch (err) {
       setError(err.message);
@@ -454,7 +481,7 @@ export default function App() {
                 <button
                   className="service-card"
                   key={service.name}
-                  onClick={() => service.name === "Buy Data" ? setActiveTab("Buy Data") : setNotice(`${service.name} will be connected next.`)}
+                  onClick={() => ["Buy Data", "Buy Airtime"].includes(service.name) ? setActiveTab(service.name) : setNotice(`${service.name} will be connected next.`)}
                 >
                   <span className={`service-icon ${service.color}`}>
                     <service.icon size={23} />
@@ -467,6 +494,20 @@ export default function App() {
                 </button>
               ))}
             </div>
+          </section>
+        )}
+
+        {activeTab === "Buy Airtime" && (
+          <section className="section-block data-purchase-panel">
+            <div className="section-heading"><div><p className="eyebrow">GEODNATECH AIRTIME</p><h2>Buy Airtime</h2></div></div>
+            <form className="data-purchase-form" onSubmit={submitAirtimePurchase}>
+              <label>Network<select value={dataNetwork} onChange={(e) => setDataNetwork(e.target.value)}><option>MTN</option><option>GLO</option><option>9MOBILE</option><option>AIRTEL</option></select></label>
+              <label>Recipient phone number<input type="tel" inputMode="numeric" placeholder="08012345678" value={dataPhone} onChange={(e) => setDataPhone(e.target.value)} required /></label>
+              <label>Airtime amount (₦50 – ₦50,000)<input type="number" min="50" max="50000" step="1" value={airtimeAmount} onChange={(e) => setAirtimeAmount(e.target.value)} required /></label>
+              <div className="data-plan-summary"><span>Amount customer receives</span><strong>₦{Number(airtimeAmount || 0).toLocaleString("en-NG")}</strong><span>Wallet charge (15% markup)</span><b>₦{Math.ceil(Number(airtimeAmount || 0) * 1.15).toLocaleString("en-NG")}</b></div>
+              <button className="primary-button data-buy-button" type="submit" disabled={purchaseLoading}>{purchaseLoading ? "Submitting order..." : "Buy Airtime Now"}</button>
+              <p className="data-safety-note">If an order is pending, check Transactions before trying again.</p>
+            </form>
           </section>
         )}
 
