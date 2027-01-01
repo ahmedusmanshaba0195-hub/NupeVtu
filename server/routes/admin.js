@@ -467,7 +467,7 @@ router.get("/support", requirePermission("support.manage"), async (req, res) => 
     const filter = {};
     if (["open", "in_progress", "resolved", "closed"].includes(req.query.status)) filter.status = req.query.status;
     const tickets = await SupportTicket.find(filter).populate("user", "fullName email phone")
-      .populate("handledBy", "fullName").sort({ createdAt: -1 }).limit(200).lean();
+      .populate("messages.sender", "fullName role").populate("handledBy", "fullName").sort({ updatedAt: -1 }).limit(200).lean();
     return res.json({ success: true, tickets, count: tickets.length });
   } catch (error) {
     console.error("Admin support list error:", error.message);
