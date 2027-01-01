@@ -264,6 +264,12 @@ export default function AdminDashboard({ token, user, onLogout }) {
     if (tab === "Settings") loadSettings();
   }, [tab, token]);
 
+  useEffect(() => {
+    if (tab !== "Support") return;
+    const interval = window.setInterval(loadSupport, 15000);
+    return () => window.clearInterval(interval);
+  }, [tab, token]);
+
   function money(kobo) {
     return (Number(kobo || 0) / 100).toLocaleString("en-NG", { style: "currency", currency: "NGN" });
   }
