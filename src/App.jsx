@@ -41,6 +41,11 @@ export default function App() {
   const [balance, setBalance] = useState(0);
   const [transactions, setTransactions] = useState([]);
   const [announcementQueue, setAnnouncementQueue] = useState([]);
+  const [supportTickets, setSupportTickets] = useState([]);
+  const [supportSubject, setSupportSubject] = useState("");
+  const [supportMessage, setSupportMessage] = useState("");
+  const [supportReplies, setSupportReplies] = useState({});
+  const [supportSending, setSupportSending] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("Overview");
   const [dataNetwork, setDataNetwork] = useState("MTN");
@@ -219,6 +224,30 @@ export default function App() {
     }
   }
 
+  async function loadCustomerSupport() {
+    if (!token) return;
+    try { const result = await apiRequest("/api/support/mine", {}, token); setSupportTickets(result.tickets || []); }
+    catch (err) { setError(err.message); }
+  }
+
+  async function createSupportTicket(event) {
+    event.preventDefault(); setSupportSending(true); setError(""); setNotice("");
+    try {
+      const result = await apiRequest("/api/support", { method: "POST", body: JSON.stringify({ subject: supportSubject, message: supportMessage }) }, token);
+      setNotice(result.message || "Your support request was sent."); setSupportSubject(""); setSupportMessage(""); await loadCustomerSupport();
+    } catch (err) { setError(err.message); } finally { setSupportSending(false); }
+  }
+
+  async function replyToSupport(ticket) {
+    const message = String(supportReplies[ticket._id] || "").trim(); if (!message) return;
+    setSupportSending(true); setError(""); setNotice("");
+    try {
+      const result = await apiRequest("/api/support/" + ticket._id + "/messages", { method: "POST", body: JSON.stringify({ message }) }, token);
+      setNotice(result.message || "Your reply was sent."); setSupportReplies(current => ({ ...current, [ticket._id]: "" })); await loadCustomerSupport();
+    } catch (err) { setError(err.message); } finally { setSupportSending(false); }
+  }
+
+  useEffect(() => { if (token && activeTab === "Support") loadCustomerSupport(); }, [token, activeTab]);
   async function submitDataPurchase(event) {
     event.preventDefault();
     if (!selectedPlan || !dataPhone.trim()) return setError("Choose a plan and enter the recipient phone number.");
@@ -634,10 +663,34 @@ export default function App() {
           </div>
 
           {activeTab === "Support" ? (
-            <div className="empty-state">
-              <span className="empty-icon"><Headphones size={24} /></span>
-              <strong>We're here to help</strong>
-              <p>Customer support channels will be configured here.</p>
+            <div style={{ display: "grid", gap: 16 }}>
+              <form onSubmit={createSupportTicket} style={{ background: "#fff", border: "1px solid #e5eaf1", borderRadius: 14, padding: 16, display: "grid", gap: 10 }}>
+                <strong>Send a message to support</strong>
+                <input value={supportSubject} onChange={e => setSupportSubject(e.target.value)} placeholder="What do you need help with?" minLength={3} maxLength={120} required style={fieldStyle} />
+                <textarea value={supportMessage} onChange={e => setSupportMessage(e.target.value)} placeholder="Describe your issue..." minLength={5} maxLength={3000} required rows={4} style={{ ...fieldStyle, resize: "vertical" }} />
+                <button className="primary-button" type="submit" disabled={supportSending}>{supportSending ? "Sending..." : "Send to Support"}</button>
+              </form>
+              <div style={{ display: "grid", gap: 12 }}>
+                {supportTickets.map(ticket => (
+                  <article key={ticket._id} style={{ background: "#fff", border: "1px solid #e5eaf1", borderRadius: 14, padding: 16 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                      <strong>{ticket.subject}</strong><small style={{ color: "#2563eb", textTransform: "capitalize" }}>{String(ticket.status || "open").replace("_", " ")}</small>
+                    </div>
+                    <div style={{ display: "grid", gap: 10, margin: "14px 0" }}>
+                      {(ticket.messages?.length ? ticket.messages : [{ message: ticket.message, senderRole: "customer", createdAt: ticket.createdAt }]).map((item, index) => (
+                        <div key={item._id || index} style={{ justifySelf: item.senderRole === "customer" ? "end" : "start", maxWidth: "90%", background: item.senderRole === "customer" ? "#eaf2ff" : "#f1f5f9", borderRadius: 12, padding: 12 }}>
+                          <small style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>{item.senderRole === "customer" ? "You" : "NupeVtu Support"}</small>
+                          <span style={{ whiteSpace: "pre-wrap" }}>{item.message}</span>
+                          <small style={{ display: "block", marginTop: 6, color: "#64748b" }}>{item.createdAt ? new Date(item.createdAt).toLocaleString("en-NG") : ""}</small>
+                        </div>
+                      ))}
+                    </div>
+                    <textarea rows={2} value={supportReplies[ticket._id] || ""} onChange={e => setSupportReplies(v => ({ ...v, [ticket._id]: e.target.value }))} placeholder="Write a reply..." style={{ ...fieldStyle, resize: "vertical" }} />
+                    <button className="primary-button" type="button" disabled={supportSending || !String(supportReplies[ticket._id] || "").trim()} onClick={() => replyToSupport(ticket)}>Send Reply</button>
+                  </article>
+                ))}
+                {!supportTickets.length && <div className="empty-state"><span className="empty-icon"><Headphones size={24} /></span><strong>No support messages yet</strong><p>Send a message above and our team will reply here.</p></div>}
+              </div>
             </div>
           ) : transactions.length === 0 ? (
             <div className="empty-state">
