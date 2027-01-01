@@ -368,8 +368,9 @@ export default function AdminDashboard({ token, user, onLogout }) {
               {[
                 ["Total Customers", stats.totalCustomers, Users], ["Active Customers", stats.activeCustomers, CheckCircle],
                 ["Administrators", stats.totalAdmins, ShieldCheck], ["Total Transactions", stats.totalTransactions, Receipt],
-                ["Successful Transactions", stats.successfulTransactions, Activity], ["Pending Transactions", stats.pendingTransactions, Clock]
-              ].map(([label, value, Icon]) => <div key={label} style={card}><Icon color="#2563eb" size={22} /><p style={{ color: "#78869a", fontSize: 13, marginBottom: 0 }}>{label}</p><div style={{ fontSize: 27, fontWeight: 800, marginTop: 10 }}>{Number(value || 0).toLocaleString()}</div></div>)}
+                ["Successful Transactions", stats.successfulTransactions, Activity], ["Pending Transactions", stats.pendingTransactions, Clock],
+                ...(isSuperAdmin ? [["Total Wallet Remaining", money(Number(stats.totalWalletBalance || 0) * 100), Wallet]] : [])
+              ].map(([label, value, Icon]) => <div key={label} style={card}><Icon color="#2563eb" size={22} /><p style={{ color: "#78869a", fontSize: 13, marginBottom: 0 }}>{label}</p><div style={{ fontSize: 27, fontWeight: 800, marginTop: 10 }}>{typeof value === "number" ? value.toLocaleString() : value}</div>{label === "Total Wallet Remaining" && <small style={{ color: "#64748b" }}>Combined balance across all customer wallets · Read only</small>}</div>)}
             </div>
           )}
 
