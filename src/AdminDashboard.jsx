@@ -211,10 +211,14 @@ export default function AdminDashboard({ token, user, onLogout }) {
     setError(""); setNotice("");
     const draft = supportDrafts[ticket._id] || {};
     try {
-      const data = await request(`/api/admin/support/${ticket._id}`, {
-        method: "PATCH", body: JSON.stringify({ status: draft.status || ticket.status, ...(draft.reply ? { adminReply: draft.reply } : {}) })
-      });
-      setNotice(data.message || "Support ticket updated."); await loadSupport();
+      if (String(draft.reply || "").trim()) {
+        const replyResult = await request("/api/admin/support/" + ticket._id + "/messages", { method: "POST", body: JSON.stringify({ message: draft.reply.trim() }) });
+        setNotice(replyResult.message || "Reply sent to customer.");
+      }
+      if (draft.status && draft.status !== ticket.status) await request("/api/admin/support/" + ticket._id, { method: "PATCH", body: JSON.stringify({ status: draft.status }) });
+      setSupportDrafts(current => ({ ...current, [ticket._id]: { ...current[ticket._id], reply: "" } }));
+      if (!draft.reply && (!draft.status || draft.status === ticket.status)) setNotice("No changes to save.");
+      await loadSupport();
     } catch (e) { setError(e.message); }
   }
   async function createAnnouncement(event) {
@@ -432,11 +436,24 @@ export default function AdminDashboard({ token, user, onLogout }) {
             <div style={tableWrap}><table style={{ width: "100%", minWidth: 700, borderCollapse: "collapse" }}><thead><tr>{["Customer","Action","Amount","Before","After","Reason","Admin","Date"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{walletAdjustments.map(a => <tr key={a._id}><td style={cell}>{a.user?.fullName || "Customer"}</td><td style={cell}>{a.direction}</td><td style={cell}>{a.amount.toLocaleString("en-NG",{style:"currency",currency:"NGN"})}</td><td style={cell}>{a.balanceBefore.toLocaleString("en-NG",{style:"currency",currency:"NGN"})}</td><td style={cell}>{a.balanceAfter.toLocaleString("en-NG",{style:"currency",currency:"NGN"})}</td><td style={cell}>{a.reason}</td><td style={cell}>{a.admin?.fullName || "-"}</td><td style={cell}>{new Date(a.createdAt).toLocaleString()}</td></tr>)}</tbody></table>{!walletAdjustments.length && <p style={{ padding: 18 }}>No manual wallet adjustments recorded.</p>}</div>
           </>}
 
-          {!loading && tab === "Support" && <div style={tableWrap}><table style={{ width: "100%", minWidth: 820, borderCollapse: "collapse" }}><thead><tr>{["Customer","Subject / Message","Status","Admin reply","Action"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead>
-            <tbody>{supportTickets.map(t => <tr key={t._id}><td style={cell}>{t.user?.fullName || "Customer"}<br/><small>{t.user?.email}</small></td><td style={cell}><strong>{t.subject}</strong><br/>{t.message}</td>
-              <td style={cell}><select value={supportDrafts[t._id]?.status ?? t.status} onChange={e => setSupportDrafts(v => ({...v,[t._id]:{...v[t._id],status:e.target.value}}))} style={inputStyle}>{["open","in_progress","resolved","closed"].map(s => <option key={s} value={s}>{s.replace("_"," ")}</option>)}</select></td>
-              <td style={cell}><textarea value={supportDrafts[t._id]?.reply ?? t.adminReply ?? ""} onChange={e => setSupportDrafts(v => ({...v,[t._id]:{...v[t._id],reply:e.target.value}}))} placeholder="Reply to customer" style={{...inputStyle,minWidth:170,minHeight:70}}/></td>
-              <td style={cell}><button style={button} onClick={() => updateSupport(t)}>Save</button></td></tr>)}</tbody></table>{!supportTickets.length && <p style={{ padding: 18 }}>No customer support tickets yet.</p>}</div>}
+          {!loading && tab === "Support" && <div style={{ display: "grid", gap: 14 }}>
+            {supportTickets.map(t => <section key={t._id} style={{ ...card }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <div><strong>{t.subject}</strong><p style={{ margin: "5px 0", fontSize: 13 }}>{t.user?.fullName || "Customer"} · {t.user?.email || ""}</p></div>
+                <select value={supportDrafts[t._id]?.status ?? t.status} onChange={e => setSupportDrafts(v => ({...v,[t._id]:{...v[t._id],status:e.target.value}}))} style={inputStyle}>{["open","in_progress","resolved","closed"].map(s => <option key={s} value={s}>{s.replace("_"," ")}</option>)}</select>
+              </div>
+              <div style={{ display: "grid", gap: 9, margin: "14px 0" }}>
+                {(t.messages?.length ? t.messages : [{ message: t.message, senderRole: "customer", createdAt: t.createdAt }]).map((m, i) => <div key={m._id || i} style={{ justifySelf: m.senderRole === "customer" ? "start" : "end", maxWidth: "90%", background: m.senderRole === "customer" ? "#f1f5f9" : "#eaf2ff", padding: 12, borderRadius: 10 }}>
+                  <strong style={{ display: "block", fontSize: 12, marginBottom: 4 }}>{m.senderRole === "customer" ? (t.user?.fullName || "Customer") : "Support team"}</strong>
+                  <span style={{ whiteSpace: "pre-wrap" }}>{m.message}</span>
+                  <small style={{ display: "block", color: "#64748b", marginTop: 5 }}>{m.createdAt ? new Date(m.createdAt).toLocaleString("en-NG") : ""}</small>
+                </div>)}
+              </div>
+              <textarea value={supportDrafts[t._id]?.reply ?? ""} onChange={e => setSupportDrafts(v => ({...v,[t._id]:{...v[t._id],reply:e.target.value}}))} placeholder="Write a reply to this customer..." style={{...inputStyle,minHeight:75}}/>
+              <button style={button} onClick={() => updateSupport(t)}>Send reply / Save status</button>
+            </section>)}
+            {!supportTickets.length && <p style={{ padding: 18 }}>No customer support tickets yet.</p>}
+          </div>}
 
           {!loading && tab === "Announcements" && <>
             <div style={{ ...card, marginTop: 18 }}><h3 style={{ marginTop: 0 }}>Publish an announcement</h3>
