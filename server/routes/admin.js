@@ -502,7 +502,7 @@ router.post("/support/:id/messages", requirePermission("support.manage"), async 
     if (!message || message.length > 3000) return res.status(400).json({ success: false, message: "Enter a reply (maximum 3000 characters)." });
     const ticket = await SupportTicket.findById(req.params.id);
     if (!ticket) return res.status(404).json({ success: false, message: "Support ticket not found." });
-    ticket.messages.push({ sender: req.user._id, senderRole: req.user.role, message });
+    ticket.messages.push({ sender: req.user._id, senderRole: "admin", message });
     ticket.adminReply = message;
     ticket.handledBy = req.user._id;
     if (ticket.status === "closed" || ticket.status === "resolved") ticket.status = "in_progress";
