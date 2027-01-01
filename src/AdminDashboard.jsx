@@ -28,6 +28,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
   const [staff, setStaff] = useState([]);
   const [providers, setProviders] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [investigationOrder, setInvestigationOrder] = useState(null);
   const [wallets, setWallets] = useState([]);
   const [walletAdjustments, setWalletAdjustments] = useState([]);
   const [walletTarget, setWalletTarget] = useState("");
@@ -421,11 +422,36 @@ export default function AdminDashboard({ token, user, onLogout }) {
             <div style={tableWrap}><table style={{ width: "100%", minWidth: 700, borderCollapse: "collapse" }}><thead><tr>{["Provider","Code","API URL","Services","Priority","Connection","Status","Action"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>{providers.map(provider => <tr key={provider._id}><td style={cell}>{provider.name}</td><td style={cell}>{provider.code}</td><td style={{ ...cell, maxWidth: 220, overflowWrap: "anywhere" }}>{provider.baseUrl}</td><td style={cell}>{(provider.services || []).join(", ") || "None"}</td><td style={cell}>{provider.priority}</td><td style={cell}>{provider.credentialsConfigured ? "Credentials configured" : "Not configured"}</td><td style={cell}>{provider.isActive ? "Active" : "Disabled"}</td><td style={cell}><button style={{ ...button, background: "#b42318" }} onClick={() => disableProvider(provider)} disabled={!provider.isActive}>Disable</button></td></tr>)}</tbody></table>{!providers.length && <p style={{ padding: 18 }}>No API providers registered yet.</p>}</div>
           </>}
 
-          {!loading && tab === "Orders" && <div style={tableWrap}>
-            <table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse" }}><thead><tr>{["Reference","Customer","Service","Description","Amount","Status","Date"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead>
-              <tbody>{orders.map(o => <tr key={o._id}><td style={cell}>{o.reference}</td><td style={cell}>{o.user?.fullName || "Unknown"}</td><td style={cell}>{o.type}</td><td style={cell}>{o.description || "-"}</td><td style={cell}>{money(o.amountKobo)}</td><td style={cell}>{o.status}</td><td style={cell}>{o.createdAt ? new Date(o.createdAt).toLocaleString() : "-"}</td></tr>)}</tbody>
-            </table>{!orders.length && <p style={{ padding: 18 }}>No service orders found.</p>}
-          </div>}
+          {!loading && tab === "Orders" && <>
+            <div style={{ ...card, marginTop: 18 }}>
+              <h3 style={{ marginTop: 0 }}>Order investigation</h3>
+              <p style={{ color: "#64748b", fontSize: 13, marginBottom: 0 }}>Select an order to inspect its supplier, provider reference, response message, HTTP status and saved API response. Never share provider credentials with customers.</p>
+            </div>
+            <div style={tableWrap}>
+              <table style={{ width: "100%", minWidth: 850, borderCollapse: "collapse" }}><thead><tr>{["Reference","Customer","Service","Description","Amount","Status","Date","Investigation"].map(x => <th key={x} style={cell}>{x}</th>)}</tr></thead>
+                <tbody>{orders.map(o => <tr key={o._id}><td style={cell}>{o.reference}</td><td style={cell}>{o.user?.fullName || "Unknown"}</td><td style={cell}>{o.type}</td><td style={cell}>{o.description || "-"}</td><td style={cell}>{money(o.amountKobo)}</td><td style={cell}>{o.status}</td><td style={cell}>{o.createdAt ? new Date(o.createdAt).toLocaleString() : "-"}</td><td style={cell}><button style={{ ...button, padding: "7px 10px" }} onClick={() => setInvestigationOrder(investigationOrder?._id === o._id ? null : o)}>{investigationOrder?._id === o._id ? "Close" : "Investigate"}</button></td></tr>)}</tbody>
+              </table>{!orders.length && <p style={{ padding: 18 }}>No service orders found.</p>}
+            </div>
+            {investigationOrder && (() => {
+              const o = orders.find(item => item._id === investigationOrder._id) || investigationOrder;
+              const m = o.metadata || {};
+              const outcome = String(m.providerOutcome || "not_recorded").toLowerCase();
+              const diagnosis = outcome === "success" ? "Supplier reported success. If the customer did not receive the service, verify delivery with the supplier using its reference." : outcome === "failed" ? "Supplier reported a failure. Check the supplier message and confirm the wallet refund." : outcome === "unknown" ? "The supplier result is uncertain. Do not retry or refund until the supplier confirms whether it processed the order." : "No supplier outcome was saved. Check server logs and contact the provider with the order reference.";
+              return <div style={{ ...card, marginTop: 18 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><h3 style={{ marginTop: 0 }}>Investigation: {o.reference}</h3><strong>{String(o.status || "").toUpperCase()}</strong></div>
+                <p><b>Customer:</b> {o.user?.fullName || "Unknown"} · {o.user?.phone || o.user?.email || ""}</p>
+                <p><b>Provider:</b> {m.provider || "Not recorded"} · <b>Provider outcome:</b> {outcome}</p>
+                <p><b>Provider reference:</b> {o.providerReference || "Not returned / not recorded"}</p>
+                <p><b>Provider HTTP status:</b> {m.providerHttpStatus ?? "Not recorded"}</p>
+                <p><b>Provider message:</b> {m.providerMessage || "No message returned"}</p>
+                <p><b>Network / phone:</b> {m.network || "-"} / {m.phone || "-"}</p>
+                <div style={{ background: "#f0f5ff", padding: 13, borderRadius: 9, marginTop: 12 }}><b>Investigation guidance</b><p style={{ marginBottom: 0 }}>{diagnosis}</p></div>
+                <h4>Supplier API response (saved when available)</h4>
+                <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 320, overflow: "auto", background: "#101828", color: "#e6edf5", padding: 14, borderRadius: 9, fontSize: 12 }}>{m.providerRawResponse || "No raw supplier response was saved for this order. Older orders may not contain this information."}</pre>
+                <small style={{ color: "#64748b" }}>The supplier response helps identify the source of a problem, but an HTTP success alone does not prove that the customer's service was delivered.</small>
+              </div>;
+            })()}
+          </>}
 
           {!loading && tab === "Wallets" && <>
             <div style={{ ...card, marginTop: 18 }}>
