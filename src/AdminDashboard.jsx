@@ -177,10 +177,11 @@ export default function AdminDashboard({ token, user, onLogout }) {
     try { const data = await request("/api/admin/wallets"); setWallets(data.customers || []); setWalletAdjustments(data.adjustments || []); }
     catch (e) { setError(e.message); } finally { setLoading(false); }
   }
-  async function loadSupport() {
-    setLoading(true); setError("");
+  async function loadSupport(silent = false) {
+    if (!silent) setLoading(true);
+    if (!silent) setError("");
     try { const data = await request("/api/admin/support"); setSupportTickets(data.tickets || []); }
-    catch (e) { setError(e.message); } finally { setLoading(false); }
+    catch (e) { if (!silent) setError(e.message); } finally { if (!silent) setLoading(false); }
   }
   async function loadAnnouncements() {
     setLoading(true); setError("");
@@ -266,7 +267,7 @@ export default function AdminDashboard({ token, user, onLogout }) {
 
   useEffect(() => {
     if (tab !== "Support") return;
-    const interval = window.setInterval(loadSupport, 15000);
+    const interval = window.setInterval(() => loadSupport(true), 15000);
     return () => window.clearInterval(interval);
   }, [tab, token]);
 
