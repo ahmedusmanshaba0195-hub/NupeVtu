@@ -21,7 +21,8 @@ router.get("/dashboard", async (req, res) => {
       activeCustomers,
       totalTransactions,
       successfulTransactions,
-      pendingTransactions
+      pendingTransactions,
+      walletTotals
     ] = await Promise.all([
       User.countDocuments({ role: "customer" }),
       User.countDocuments({
@@ -33,7 +34,10 @@ router.get("/dashboard", async (req, res) => {
       }),
       Transaction.countDocuments(),
       Transaction.countDocuments({ status: "successful" }),
-      Transaction.countDocuments({ status: "pending" })
+      Transaction.countDocuments({ status: "pending" }),
+      req.user?.role === "super_admin"
+        ? User.aggregate([{ $match: { role: "customer" } }, { $group: { _id: null, totalWalletBalance: { $sum: "$walletBalance" } } }])
+        : Promise.resolve([])
     ]);
 
     return res.json({
@@ -44,7 +48,8 @@ router.get("/dashboard", async (req, res) => {
         activeCustomers,
         totalTransactions,
         successfulTransactions,
-        pendingTransactions
+        pendingTransactions,
+        ...(req.user?.role === "super_admin" ? { totalWalletBalance: walletTotals[0]?.totalWalletBalance || 0 } : {})
       }
     });
 
