@@ -144,7 +144,7 @@ router.post("/forgot-password", async (req, res) => {
   const genericMessage = "If an account exists for that email, a password reset link will be sent.";
   try {
     const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
-    if (!email || email.length > 254 || !/^\\S+@\\S+\\.\\S+$/.test(email)) {
+    if (!email || email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) {
       return res.status(200).json({ success: true, message: genericMessage });
     }
     const key = `${req.ip || "unknown"}:${email}`;
