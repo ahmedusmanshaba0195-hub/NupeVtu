@@ -22,44 +22,67 @@ router.get("/dashboard", async (req, res) => {
       totalTransactions,
       successfulTransactions,
       pendingTransactions,
-      walletTotals
+      walletTotals,
+      serviceTotals,
+      pendingServiceTotals,
+      dataCosts
     ] = await Promise.all([
       User.countDocuments({ role: "customer" }),
-      User.countDocuments({
-        role: { $in: ["admin", "super_admin"] }
-      }),
-      User.countDocuments({
-        role: "customer",
-        isActive: true
-      }),
+      User.countDocuments({ role: { $in: ["admin", "super_admin"] } }),
+      User.countDocuments({ role: "customer", isActive: true }),
       Transaction.countDocuments(),
       Transaction.countDocuments({ status: "successful" }),
       Transaction.countDocuments({ status: "pending" }),
       req.user?.role === "super_admin"
         ? User.aggregate([{ $match: { role: "customer" } }, { $group: { _id: null, totalWalletBalance: { $sum: "$walletBalance" } } }])
+        : Promise.resolve([]),
+      req.user?.role === "super_admin"
+        ? Transaction.aggregate([
+            { $match: { status: "successful", type: { $in: ["data", "airtime"] } } },
+            { $group: { _id: null, salesKobo: { $sum: "$amountKobo" }, orders: { $sum: 1 } } }
+          ])
+        : Promise.resolve([]),
+      req.user?.role === "super_admin"
+        ? Transaction.aggregate([
+            { $match: { status: "pending", type: { $in: ["data", "airtime", "cable_tv", "electricity"] } } },
+            { $group: { _id: null, pendingKobo: { $sum: "$amountKobo" }, orders: { $sum: 1 } } }
+          ])
+        : Promise.resolve([]),
+      req.user?.role === "super_admin"
+        ? Transaction.aggregate([
+            { $match: { status: "successful", type: "data", "metadata.supplierCost": { $type: "number" } } },
+            { $group: {
+              _id: null,
+              salesNaira: { $sum: { $divide: ["$amountKobo", 100] } },
+              supplierCostNaira: { $sum: "$metadata.supplierCost" },
+              orders: { $sum: 1 }
+            } }
+          ])
         : Promise.resolve([])
     ]);
 
+    const data = dataCosts[0] || { salesNaira: 0, supplierCostNaira: 0, orders: 0 };
     return res.json({
       success: true,
       dashboard: {
-        totalCustomers,
-        totalAdmins,
-        activeCustomers,
-        totalTransactions,
-        successfulTransactions,
-        pendingTransactions,
-        ...(req.user?.role === "super_admin" ? { totalWalletBalance: walletTotals[0]?.totalWalletBalance || 0 } : {})
+        totalCustomers, totalAdmins, activeCustomers, totalTransactions,
+        successfulTransactions, pendingTransactions,
+        ...(req.user?.role === "super_admin" ? {
+          totalWalletBalance: walletTotals[0]?.totalWalletBalance || 0,
+          successfulServiceSalesNaira: (serviceTotals[0]?.salesKobo || 0) / 100,
+          successfulServiceOrders: serviceTotals[0]?.orders || 0,
+          pendingServiceValueNaira: (pendingServiceTotals[0]?.pendingKobo || 0) / 100,
+          pendingServiceOrders: pendingServiceTotals[0]?.orders || 0,
+          recordedDataSalesNaira: data.salesNaira || 0,
+          recordedDataSupplierCostNaira: data.supplierCostNaira || 0,
+          recordedDataGrossProfitNaira: (data.salesNaira || 0) - (data.supplierCostNaira || 0),
+          recordedDataOrders: data.orders || 0
+        } : {})
       }
     });
-
   } catch (error) {
     console.error("Admin dashboard error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Unable to load admin dashboard."
-    });
+    return res.status(500).json({ success: false, message: "Unable to load admin dashboard." });
   }
 });
 
