@@ -13,6 +13,19 @@ function validNigerianPhone(value) {
   return /^(0[789][01]\d{8}|234[789][01]\d{8})$/.test(digits);
 }
 
+function redactProviderResponse(value, depth = 0) {
+  if (depth > 8) return "[nested response omitted]";
+  if (Array.isArray(value)) return value.slice(0, 100).map(item => redactProviderResponse(item, depth + 1));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).slice(0, 100).map(([key, item]) => {
+      if (/secret|token|password|authorization|api.?key|credential/i.test(key)) return [key, "[REDACTED]"];
+      return [key, redactProviderResponse(item, depth + 1)];
+    }));
+  }
+  if (typeof value === "string") return value.slice(0, 3000);
+  return value;
+}
+
 router.get("/plans", async (req, res) => {
   try {
     const network = String(req.query.network || "").trim().toUpperCase();
@@ -118,13 +131,13 @@ router.post("/data/purchase", protect, async (req, res) => {
       providerHttpStatus: Number(providerResult.status) || 0,
       providerResponseAt: new Date().toISOString(),
       providerMessage: String(body.message || body.detail || body.description || ""),
-      providerRawResponse: JSON.stringify(body).slice(0, 12000)
+      providerRawResponse: JSON.stringify(redactProviderResponse(body)).slice(0, 12000)
     };
     const providerAudit = {
       providerHttpStatus: Number(providerResult.status) || 0,
       providerResponseAt: new Date().toISOString(),
       providerMessage: String(body.message || body.detail || body.description || ""),
-      providerRawResponse: JSON.stringify(body).slice(0, 12000)
+      providerRawResponse: JSON.stringify(redactProviderResponse(body)).slice(0, 12000)
     };
     const providerSucceeded = providerResult.httpOk && (
       body.success === true ||
