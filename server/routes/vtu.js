@@ -133,12 +133,6 @@ router.post("/data/purchase", protect, async (req, res) => {
       providerMessage: String(body.message || body.detail || body.description || ""),
       providerRawResponse: JSON.stringify(redactProviderResponse(body)).slice(0, 12000)
     };
-    const providerAudit = {
-      providerHttpStatus: Number(providerResult.status) || 0,
-      providerResponseAt: new Date().toISOString(),
-      providerMessage: String(body.message || body.detail || body.description || ""),
-      providerRawResponse: JSON.stringify(redactProviderResponse(body)).slice(0, 12000)
-    };
     const providerSucceeded = providerResult.httpOk && (
       body.success === true ||
       ["success", "successful", "completed"].includes(providerStatus)
@@ -255,6 +249,12 @@ router.post("/airtime/purchase", protect, async (req, res) => {
 
     const body = providerResult.data || {};
     const providerStatus = String(body.status || body.data?.status || "").toLowerCase();
+    const providerAudit = {
+      providerHttpStatus: Number(providerResult.status) || 0,
+      providerResponseAt: new Date().toISOString(),
+      providerMessage: String(body.message || body.detail || body.description || ""),
+      providerRawResponse: JSON.stringify(redactProviderResponse(body)).slice(0, 12000)
+    };
     const providerSucceeded = providerResult.httpOk && (
       body.success === true ||
       ["success", "successful", "completed"].includes(providerStatus)
