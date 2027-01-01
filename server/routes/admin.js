@@ -493,6 +493,31 @@ router.patch("/support/:id", requirePermission("support.manage"), async (req, re
   }
 });
 
+
+// ADMIN REPLIES TO A CUSTOMER SUPPORT CONVERSATION
+router.post("/support/:id/messages", requirePermission("support.manage"), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid ticket ID." });
+    const message = String(req.body.message || "").trim();
+    if (!message || message.length > 3000) return res.status(400).json({ success: false, message: "Enter a reply (maximum 3000 characters)." });
+    const ticket = await SupportTicket.findById(req.params.id);
+    if (!ticket) return res.status(404).json({ success: false, message: "Support ticket not found." });
+    ticket.messages.push({ sender: req.user._id, senderRole: req.user.role, message });
+    ticket.adminReply = message;
+    ticket.handledBy = req.user._id;
+    if (ticket.status === "closed" || ticket.status === "resolved") ticket.status = "in_progress";
+    await ticket.save();
+    const saved = await SupportTicket.findById(ticket._id)
+      .populate("user", "fullName email phone")
+      .populate("messages.sender", "fullName role")
+      .populate("handledBy", "fullName");
+    return res.status(201).json({ success: true, ticket: saved, message: "Reply sent to customer." });
+  } catch (error) {
+    console.error("Admin support reply error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to send support reply." });
+  }
+});
+
 router.get("/announcements", requirePermission("announcements.manage"), async (req, res) => {
   try {
     const announcements = await Announcement.find().populate("createdBy", "fullName").sort({ createdAt: -1 }).limit(100).lean();
