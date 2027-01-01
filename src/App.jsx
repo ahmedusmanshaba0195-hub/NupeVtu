@@ -247,7 +247,12 @@ export default function App() {
     } catch (err) { setError(err.message); } finally { setSupportSending(false); }
   }
 
-  useEffect(() => { if (token && activeTab === "Support") loadCustomerSupport(); }, [token, activeTab]);
+  useEffect(() => {
+    if (!token || activeTab !== "Support") return;
+    loadCustomerSupport();
+    const interval = window.setInterval(loadCustomerSupport, 15000);
+    return () => window.clearInterval(interval);
+  }, [token, activeTab]);
   async function submitDataPurchase(event) {
     event.preventDefault();
     if (!selectedPlan || !dataPhone.trim()) return setError("Choose a plan and enter the recipient phone number.");
