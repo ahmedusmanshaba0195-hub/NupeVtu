@@ -56,7 +56,8 @@ export default function App() {
   const [plansLoading, setPlansLoading] = useState(false);
   const [purchaseLoading, setPurchaseLoading] = useState(false);
 
-  const [authMode, setAuthMode] = useState("login");
+  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.search).get("resetToken") || "");
+  const [authMode, setAuthMode] = useState(() => new URLSearchParams(window.location.search).get("resetToken") ? "reset" : "login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -224,6 +225,47 @@ export default function App() {
     }
   }
 
+
+  async function handleForgotPassword(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setLoading(true);
+    try {
+      const result = await apiRequest("/api/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email })
+      });
+      setNotice(result.message || "If an account exists for that email, a reset link will be sent.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResetPassword(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setLoading(true);
+    try {
+      const result = await apiRequest("/api/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ token: resetToken, password })
+      });
+      setNotice(result.message || "Password updated. You can now log in.");
+      setPassword("");
+      setResetToken("");
+      window.history.replaceState({}, "", window.location.pathname);
+      setAuthMode("login");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function loadCustomerSupport() {
     if (!token) return;
     try { const result = await apiRequest("/api/support/mine", {}, token); setSupportTickets(result.tickets || []); }
@@ -340,15 +382,13 @@ export default function App() {
   if (!token || !user) {
     return (
       <div style={centerStyle}>
-        <form onSubmit={handleAuth} style={authCardStyle}>
+        <form onSubmit={authMode === "forgot" ? handleForgotPassword : authMode === "reset" ? handleResetPassword : handleAuth} style={authCardStyle}>
           <div style={logoStyle}>N</div>
           <h1 style={{ margin: "12px 0 5px", color: "#0b1f3a" }}>
             Nupe<span style={{ color: "#2563eb" }}>Vtu</span>
           </h1>
           <p style={{ color: "#718096", marginTop: 0 }}>
-            {authMode === "login"
-              ? "Welcome back! Log in to your account."
-              : "Create your NupeVtu customer account."}
+            {authMode === "login" ? "Welcome back! Log in to your account." : authMode === "register" ? "Create your NupeVtu customer account." : authMode === "forgot" ? "Enter your registered email to receive a secure reset link." : "Choose a new password for your account."}
           </p>
 
           {authMode === "register" && (
@@ -372,16 +412,16 @@ export default function App() {
             </>
           )}
 
-          <input
+          {authMode !== "reset" && <input
             style={fieldStyle}
             type="email"
             placeholder="Email address"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-          />
+          />}
 
-          <input
+          {(authMode === "login" || authMode === "register" || authMode === "reset") && <input
             style={fieldStyle}
             type="password"
             placeholder="Password (minimum 8 characters)"
@@ -389,7 +429,7 @@ export default function App() {
             onChange={(e) => setPassword(e.target.value)}
             required
             minLength={8}
-          />
+          />}
 
           {error && <p style={errorStyle}>{error}</p>}
           {notice && <p style={successStyle}>{notice}</p>}
@@ -397,26 +437,21 @@ export default function App() {
           <button type="submit" disabled={loading} style={submitStyle}>
             {loading
               ? "Please wait..."
-              : authMode === "login" ? "Log In" : "Create Account"}
+              : authMode === "login" ? "Log In" : authMode === "register" ? "Create Account" : authMode === "forgot" ? "Send Reset Link" : "Update Password"}
           </button>
 
-          <p style={{ color: "#718096", fontSize: 13, marginTop: 20 }}>
-            {authMode === "login"
-              ? "Don't have an account?"
-              : "Already have an account?"}
-            {" "}
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode(authMode === "login" ? "register" : "login");
-                setError("");
-                setNotice("");
-              }}
-              style={switchStyle}
-            >
-              {authMode === "login" ? "Register" : "Log In"}
+          {authMode === "login" && <p style={{ margin: "14px 0 0", fontSize: 13 }}>
+            <button type="button" onClick={() => { setAuthMode("forgot"); setError(""); setNotice(""); }} style={switchStyle}>Forgot Password?</button>
+          </p>}
+          {authMode !== "reset" && <p style={{ color: "#718096", fontSize: 13, marginTop: 20 }}>
+            {authMode === "login" || authMode === "forgot" ? "Don't have an account?" : "Already have an account?"}{" "}
+            <button type="button" onClick={() => { setAuthMode(authMode === "register" ? "login" : "register"); setError(""); setNotice(""); }} style={switchStyle}>
+              {authMode === "register" ? "Log In" : "Register"}
             </button>
-          </p>
+          </p>}
+          {(authMode === "forgot" || authMode === "reset") && <p style={{ color: "#718096", fontSize: 13, marginTop: 12 }}>
+            <button type="button" onClick={() => { setAuthMode("login"); setError(""); setNotice(""); setPassword(""); setResetToken(""); window.history.replaceState({}, "", window.location.pathname); }} style={switchStyle}>Back to Log In</button>
+          </p>}
 
           <p style={{ color: "#9aa5b4", fontSize: 11 }}>
             Your account is protected with secure authentication.
