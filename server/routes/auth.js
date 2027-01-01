@@ -11,7 +11,9 @@ const crypto = require("crypto");
 const PasswordReset = require("../models/PasswordReset");
 
 function appBaseUrl() {
-  return String(process.env.APP_URL || "https://nupevtu-13zb.vercel.app").replace(/\\/+$/, "");
+  let base = String(process.env.APP_URL || "https://nupevtu-13zb.vercel.app");
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  return base;
 }
 
 // Basic per-process throttling. Reset tokens are single-use and expire after 30 minutes.
