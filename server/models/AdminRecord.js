@@ -7,6 +7,12 @@ const supportTicketSchema = new mongoose.Schema({
   status: { type: String, enum: ["open", "in_progress", "resolved", "closed"], default: "open", index: true },
   priority: { type: String, enum: ["low", "normal", "high"], default: "normal" },
   adminReply: { type: String, trim: true, maxlength: 3000, default: "" },
+  messages: [{
+    sender: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    senderRole: { type: String, enum: ["customer", "admin", "super_admin"], required: true },
+    message: { type: String, required: true, trim: true, maxlength: 3000 },
+    createdAt: { type: Date, default: Date.now }
+  }],
   handledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" }
 }, { timestamps: true });
 
