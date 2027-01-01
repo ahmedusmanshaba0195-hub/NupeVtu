@@ -363,16 +363,39 @@ export default function AdminDashboard({ token, user, onLogout }) {
           {notice && <div style={{ background: "#ecfdf3", color: "#067647", padding: 13, borderRadius: 9, marginTop: 16 }}>{notice}</div>}
           {loading && <p style={{ padding: 20 }}>Loading information...</p>}
 
-          {!loading && tab === "Dashboard" && stats && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginTop: 22 }}>
+          {!loading && tab === "Dashboard" && stats && <>
+            {isSuperAdmin && <section style={{ ...card, marginTop: 22, padding: 20, background: "linear-gradient(135deg,#102442 0%,#1d3d67 100%)", color: "#fff", border: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <div><div style={{ fontSize: 11, letterSpacing: 1.5, color: "#b8c9df", fontWeight: 800 }}>FINANCIAL OVERVIEW</div><h2 style={{ margin: "7px 0 3px", fontSize: 21 }}>Wallet & business performance</h2><p style={{ margin: 0, color: "#c8d5e5", fontSize: 12 }}>Live figures calculated from recorded customer wallets and successful transactions.</p></div>
+                <span style={{ fontSize: 11, padding: "7px 10px", borderRadius: 20, background: "rgba(255,255,255,.12)" }}>SUPER ADMIN · READ ONLY</span>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12, marginTop: 20 }}>
+                {[
+                  ["Total wallet remaining", money(Number(stats.totalWalletBalance || 0) * 100), "Combined balance owed to customers", Wallet],
+                  ["Successful airtime & data sales", money(Number(stats.successfulServiceSalesNaira || 0) * 100), (stats.successfulServiceOrders || 0) + " completed orders", Receipt],
+                  ["Recorded data gross profit", money(Number(stats.recordedDataGrossProfitNaira || 0) * 100), "Data sales less saved GeoNatech cost", BarChart3],
+                  ["Pending service orders", money(Number(stats.pendingServiceValueNaira || 0) * 100), (stats.pendingServiceOrders || 0) + " orders awaiting final status", Clock]
+                ].map(([label, value, hint, Icon]) => <div key={label} style={{ background: "rgba(255,255,255,.09)", border: "1px solid rgba(255,255,255,.13)", borderRadius: 11, padding: 15, minWidth: 0 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, color: "#d2deed", fontSize: 12 }}><span>{label}</span><Icon size={17}/></div>
+                  <div style={{ fontSize: 22, fontWeight: 800, margin: "12px 0 5px", overflowWrap: "anywhere" }}>{value}</div>
+                  <small style={{ color: "#bdcce0" }}>{hint}</small>
+                </div>)}
+              </div>
+              <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 17 }}>
+                <button onClick={() => setTab("Wallets")} style={{ ...button, background: "#fff", color: "#163354" }}> <Wallet size={15}/> View customer wallets</button>
+                <button onClick={() => setTab("Reports")} style={{ ...button, background: "rgba(255,255,255,.13)", border: "1px solid rgba(255,255,255,.25)" }}><BarChart3 size={15}/> Open financial reports</button>
+                <button onClick={() => setTab("Transactions")} style={{ ...button, background: "rgba(255,255,255,.13)", border: "1px solid rgba(255,255,255,.25)" }}><Receipt size={15}/> View transactions</button>
+              </div>
+              <p style={{ color: "#c2d0e1", fontSize: 11, margin: "14px 0 0" }}>Profit is currently calculated only for successful data orders with a saved supplier cost. Airtime and other services are excluded until their actual supplier costs are recorded. This is gross margin, not net profit.</p>
+            </section>}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginTop: 16 }}>
               {[
                 ["Total Customers", stats.totalCustomers, Users], ["Active Customers", stats.activeCustomers, CheckCircle],
                 ["Administrators", stats.totalAdmins, ShieldCheck], ["Total Transactions", stats.totalTransactions, Receipt],
-                ["Successful Transactions", stats.successfulTransactions, Activity], ["Pending Transactions", stats.pendingTransactions, Clock],
-                ...(isSuperAdmin ? [["Total Wallet Remaining", money(Number(stats.totalWalletBalance || 0) * 100), Wallet]] : [])
-              ].map(([label, value, Icon]) => <div key={label} style={card}><Icon color="#2563eb" size={22} /><p style={{ color: "#78869a", fontSize: 13, marginBottom: 0 }}>{label}</p><div style={{ fontSize: 27, fontWeight: 800, marginTop: 10 }}>{typeof value === "number" ? value.toLocaleString() : value}</div>{label === "Total Wallet Remaining" && <small style={{ color: "#64748b" }}>Combined balance across all customer wallets · Read only</small>}</div>)}
+                ["Successful Transactions", stats.successfulTransactions, Activity], ["Pending Transactions", stats.pendingTransactions, Clock]
+              ].map(([label, value, Icon]) => <div key={label} style={card}><Icon color="#2563eb" size={22} /><p style={{ color: "#78869a", fontSize: 13, marginBottom: 0 }}>{label}</p><div style={{ fontSize: 27, fontWeight: 800, marginTop: 10 }}>{Number(value || 0).toLocaleString()}</div></div>)}
             </div>
-          )}
+          </>}
 
           {!loading && tab === "Customers" && <>
             <div style={{ display: "flex", gap: 9, marginTop: 18 }}>
